@@ -860,3 +860,5 @@ input.is-invalid { border-color: var(--clay); background: #fbeeea; }
 .chip-check { white-space: nowrap; font-size: var(--fs-sm); }
 .chip-check input[type='checkbox'], .ops-table input[type='checkbox'] { width: 20px; height: 20px; min-height: 0; margin: 0; flex: none; accent-color: var(--forest); }
 .chip-check small { color: var(--ink-3); }
+.kind-switch { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: center; justify-content: space-between; }
+.kind-switch > div { flex: 1 1 360px; }

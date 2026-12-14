@@ -2,9 +2,9 @@
  * นำเข้าแผนปฏิบัติงานจังหวัด (Excel แยก sheet ตามกลุ่มงาน) — ADR-013
  * อ่านไฟล์ในเบราว์เซอร์ → จับคู่กับกิจกรรมในแผน → ผู้ดูแลตรวจทุกแถว → ยืนยันจึงบันทึก
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
-  formatBaht, formatThaiDate, matchOpsRows, opsBlockProject, opsIsOtherFund, opsSheetGroup, parseOpsWorkbook, readXlsx,
+  detectPlanFileKind, formatBaht, formatThaiDate, matchOpsRows, opsBlockProject, opsIsOtherFund, opsSheetGroup, parseOpsWorkbook, readXlsx,
   type OpsApplyResult, type OpsApplyRow, type OpsMatch, type OpsRow, type PlanDetail, type PlanItem,
 } from '@kpp/domain';
 import { call, fileToBase64 } from '../../api/client';
@@ -25,7 +25,13 @@ interface Loaded {
 const wholeMonth = (a: string, b: string) => a.endsWith('-01') && a.slice(0, 7) === b.slice(0, 7) && new Date(`${b}T00:00:00Z`).getUTCDate() === new Date(Date.UTC(Number(b.slice(0, 4)), Number(b.slice(5, 7)), 0)).getUTCDate();
 const fmtRange = (a: string, b: string) => (!a ? '' : a === b || !b ? formatThaiDate(a) : wholeMonth(a, b) ? `ทั้งเดือน ${formatThaiDate(a).replace(/^1\s/, '')}` : `${formatThaiDate(a)} – ${formatThaiDate(b)}`);
 
-export default function OpsImport({ fy, plan, onCancel, onDone }: { fy: number; plan: PlanDetail; onCancel: () => void; onDone: () => void }) {
+export default function OpsImport({ fy, plan, onCancel, onDone, initialFile, onPlanFile }: {
+  fy: number; plan: PlanDetail; onCancel: () => void; onDone: () => void;
+  /** ไฟล์ที่ส่งต่อมาจากหน้านำเข้าแผนงบประมาณ (อ่านให้ทันที) */
+  initialFile?: File;
+  /** ไฟล์เป็นแบบ คง.2 → ส่งต่อไปหน้านำเข้าแผนงบประมาณ */
+  onPlanFile?: (f: File) => void;
+}) {
   const l = useLookups();
   const toast = useToast();
   const { busy, error, run } = useSubmit();
@@ -60,15 +66,23 @@ export default function OpsImport({ fy, plan, onCancel, onDone }: { fy: number; 
   };
 
   const [raw, setRaw] = useState<Array<{ name: string; rows: unknown[][] }>>([]);
+  const [wrong, setWrong] = useState<{ file: File; kind: 'PLAN' | 'UNKNOWN' } | null>(null);
   const onFile = (file: File | undefined) => void run(async () => {
     if (!file) return;
-    const sheets = readXlsx(new Uint8Array(await file.arrayBuffer()));
+    setWrong(null);
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (!(bytes[0] === 0x50 && bytes[1] === 0x4b)) throw new Error('ต้องเป็นไฟล์ Excel (.xlsx) — ถ้าเป็น .xls ให้เปิดใน Excel แล้วบันทึกเป็น .xlsx ก่อน');
+    const sheets = readXlsx(bytes);
     if (!sheets.length) throw new Error('อ่านไฟล์ไม่ได้ — ต้องเป็นไฟล์ Excel (.xlsx)');
+    const kind = detectPlanFileKind(sheets, fy);
+    if (kind !== 'OPS') { setLoaded(null); setWrong({ file, kind }); return; }
     setRaw(sheets);
     // ค่าเริ่มต้น: เฉพาะ sheet ที่ชื่อตรงกับกลุ่มงาน (sheet สรุป/ซ่อน/ปีเก่าไม่เลือก)
     const use = new Set(sheets.filter((s) => opsSheetGroup(s.name, groups)).map((s) => s.name));
     analyse(file, sheets, use);
   });
+  const [auto] = useState(initialFile);
+  useEffect(() => { if (auto) onFile(auto); }, [auto]); // eslint-disable-line react-hooks/exhaustive-deps
   const toggleSheet = (name: string) => {
     if (!loaded) return;
     const use = new Set(loaded.sheets.filter((s) => s.use).map((s) => s.name));
@@ -150,6 +164,19 @@ export default function OpsImport({ fy, plan, onCancel, onDone }: { fy: number; 
         <button className="btn btn-ghost" onClick={onCancel}>ปิด</button>
       </div>
       {error && <ErrorBox error={error} />}
+      {wrong && (
+        <div className="notice notice-warn kind-switch" role="alert">
+          <div>
+            <b>{wrong.kind === 'PLAN' ? `ไฟล์ "${wrong.file.name}" เป็นแผนงบประมาณแบบ คง.2 ของกรม` : `ไม่พบรายการแผนปฏิบัติงานจังหวัดในไฟล์ "${wrong.file.name}"`}</b>
+            <p style={{ margin: '4px 0 0' }}>
+              {wrong.kind === 'PLAN'
+                ? 'ไฟล์ คง.2 นำเข้าด้วย "นำเข้าแผนงบประมาณ" (สร้าง/แทนที่แผนของกรม) — หน้านี้ใช้กับไฟล์แผนปฏิบัติงานจังหวัดที่แยก sheet ตามกลุ่มงาน'
+                : 'ไฟล์ต้องมีหัวตาราง ลำดับ · โครงการ/กิจกรรม · หน่วยเบิกจ่าย/ผู้รับผิดชอบ · งบประมาณ · วันที่ดำเนินการ และแยก sheet ตามกลุ่มงาน'}
+            </p>
+          </div>
+          {wrong.kind === 'PLAN' && onPlanFile && <button className="btn" onClick={() => onPlanFile(wrong.file)}>นำเข้าเป็นแผนงบประมาณ (คง.2)</button>}
+        </div>
+      )}
       <label className="field ops-file">
         <span>เลือกไฟล์ Excel</span>
         <input type="file" accept=".xlsx" onChange={(e) => onFile(e.target.files?.[0])} disabled={busy} />

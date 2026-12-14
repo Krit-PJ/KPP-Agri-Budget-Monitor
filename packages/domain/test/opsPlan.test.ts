@@ -79,3 +79,12 @@ describe('parseOpsSheet / match', () => {
     expect(opsSheetGroup('จัดสรรงบ ', g)).toBe('');
   });
 });
+
+describe('detectPlanFileKind', () => {
+  it('tells the provincial ops plan from the DOAE คง.2 form', async () => {
+    const { detectPlanFileKind } = await import('../src/index');
+    expect(detectPlanFileKind([{ name: 'กลุ่มอารักขาพืช', rows: SHEET }])).toBe('OPS');
+    expect(detectPlanFileKind([{ name: 'รวมข้อมูล', rows: [['แบบ คง. 2'], ['แผนงาน - โครงการ - กิจกรรม - วิธีการดำเนินงาน', 'หน่วยนับ', 'รายละเอียดงบประมาณ'], ['ปริมาณงาน', 'งบประมาณ']] }])).toBe('PLAN');
+    expect(detectPlanFileKind([{ name: 'x', rows: [['a', 'b']] }])).toBe('UNKNOWN');
+  });
+});

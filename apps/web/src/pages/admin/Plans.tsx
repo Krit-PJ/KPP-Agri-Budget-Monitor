@@ -25,11 +25,20 @@ export default function Plans({ user }: { user: SessionUser }) {
   const [fy, setFy] = useState(l.currentFiscalYear);
   const [planId, setPlanId] = useState('');
   const [importing, setImporting] = useState(false);
+  /** ไฟล์ที่ส่งต่อระหว่างหน้า "นำเข้าแผนงบประมาณ (คง.2)" กับ "นำเข้าแผนปฏิบัติงานจังหวัด" ตามชนิดไฟล์ */
+  const [handoff, setHandoff] = useState<{ kind: 'plan' | 'ops'; file: File } | null>(null);
   const plans = useApi('plans.list', { fiscalYear: fy }, [fy]);
+  const hasPlan = !!plans.data?.length;
   const canImport = user.role !== 'admin';
   const n = useNames();
 
-  if (importing) return <PlanImport fy={fy} onCancel={() => setImporting(false)} onDone={(id) => { setImporting(false); plans.reload(); setPlanId(id); }} />;
+  if (importing) {
+    return (
+      <PlanImport fy={fy} initialFile={handoff?.kind === 'plan' ? handoff.file : undefined}
+        onOpsFile={hasPlan ? (file) => { setImporting(false); setHandoff({ kind: 'ops', file }); } : undefined}
+        onCancel={() => { setImporting(false); setHandoff(null); }} onDone={(id) => { setImporting(false); setHandoff(null); plans.reload(); setPlanId(id); }} />
+    );
+  }
   return (
     <>
       <div className="section-head">
@@ -52,7 +61,11 @@ export default function Plans({ user }: { user: SessionUser }) {
                   </label>
                 )}
               </div>
-              {current ? <PlanBoard key={current.id} id={current.id} user={user} onChanged={plans.reload} /> : (
+              {current ? (
+                <PlanBoard key={current.id} id={current.id} user={user} onChanged={plans.reload}
+                  opsFile={handoff?.kind === 'ops' ? handoff.file : undefined} onOpsClosed={() => setHandoff(null)}
+                  onPlanFile={(file) => { setHandoff({ kind: 'plan', file }); setImporting(true); }} />
+              ) : (
                 <Empty title={`ยังไม่มีแผนงบประมาณปี ${fy}`}>
                   <p>{canImport ? 'นำเข้าแผนจากไฟล์ Excel แบบ คง.2, CSV, ลิงก์ Google Sheets หรือ PDF ของหนังสือจัดสรร' : 'รอผู้ดูแลระบบนำเข้าแผนงบประมาณของปีนี้'}</p>
                   {canImport && <button className="btn" onClick={() => setImporting(true)}>นำเข้าแผนงบประมาณ</button>}
@@ -68,18 +81,21 @@ export default function Plans({ user }: { user: SessionUser }) {
 
 type Filter = 'all' | 'noGroup' | 'noArea' | 'mine';
 
-function PlanBoard({ id, user, onChanged }: { id: string; user: SessionUser; onChanged: () => void }) {
+interface Handoff { opsFile?: File; onOpsClosed: () => void; onPlanFile: (f: File) => void }
+
+function PlanBoard({ id, user, onChanged, ...h }: { id: string; user: SessionUser; onChanged: () => void } & Handoff) {
   const s = useApi('plans.get', { id }, [id]);
-  return <Async s={s} lines={10}>{(d) => <Board d={d} user={user} reload={() => { s.reload(); onChanged(); }} />}</Async>;
+  return <Async s={s} lines={10}>{(d) => <Board d={d} user={user} reload={() => { s.reload(); onChanged(); }} {...h} />}</Async>;
 }
 
 /**
  * ตารางจากซ้ายไปขวา: กิจกรรม → เป้าหมาย (ทั้งสิ้น) → งบประมาณ (ทั้งสิ้น) → กลุ่มที่รับผิดชอบ → พื้นที่ดำเนินการ
  * กด "กำหนดพื้นที่" ที่แถวใด แถวนั้นกางเป็นตารางรายอำเภอ (เป้าหมาย/งบ) — กางได้ทีละแถว และต้องยืนยันก่อนบันทึก
  */
-function Board({ d, user, reload }: { d: PlanDetail; user: SessionUser; reload: () => void }) {
-  const [opsOpen, setOpsOpen] = useState(false);
-  if (opsOpen) return <OpsImport fy={d.doc.fiscalYear} plan={d} onCancel={() => setOpsOpen(false)} onDone={() => { setOpsOpen(false); reload(); }} />;
+function Board({ d, user, reload, opsFile, onOpsClosed, onPlanFile }: { d: PlanDetail; user: SessionUser; reload: () => void } & Handoff) {
+  const [opsOpen, setOpsOpen] = useState(!!opsFile);
+  const close = () => { setOpsOpen(false); onOpsClosed(); };
+  if (opsOpen) return <OpsImport fy={d.doc.fiscalYear} plan={d} initialFile={opsFile} onPlanFile={onPlanFile} onCancel={close} onDone={() => { close(); reload(); }} />;
   return <BoardView d={d} user={user} reload={reload} onOps={user.role !== 'admin' ? () => setOpsOpen(true) : undefined} />;
 }
 

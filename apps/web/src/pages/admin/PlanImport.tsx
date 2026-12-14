@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
-  formatBaht, normalizePlanTable, parseDelimited, parseMoney, parsePlanTable, readXlsx, toCsv,
+  detectPlanFileKind, formatBaht, normalizePlanTable, parseDelimited, parseMoney, parsePlanTable, readXlsx, toCsv,
   type PlanCheck, type PlanField, type PlanIssue, type PlanMeta, type PlanNode,
 } from '@kpp/domain';
 import { ApiError, call, DEMO, fileToBase64 } from '../../api/client';
@@ -55,7 +55,13 @@ async function readLocal(bytes: Uint8Array): Promise<{ table: string[][]; meta: 
   return best;
 }
 
-export default function PlanImport({ fy, onDone, onCancel }: { fy: number; onDone: (id: string) => void; onCancel: () => void }) {
+export default function PlanImport({ fy, onDone, onCancel, initialFile, onOpsFile }: {
+  fy: number; onDone: (id: string) => void; onCancel: () => void;
+  /** ไฟล์ที่ส่งต่อมาจากหน้านำเข้าแผนปฏิบัติงานจังหวัด (อ่านให้ทันที) */
+  initialFile?: File;
+  /** ไฟล์เป็นแผนปฏิบัติงานจังหวัด → ส่งต่อไปหน้านั้น (ว่าง = ยังไม่มีแผนของกรมให้จับคู่) */
+  onOpsFile?: (f: File) => void;
+}) {
   const [src, setSrc] = useState<Source | null>(null);
   const [rows, setRows] = useState<string[][]>([]);
   const [step, setStep] = useState<1 | 2 | 3>(1);
@@ -75,7 +81,7 @@ export default function PlanImport({ fy, onDone, onCancel }: { fy: number; onDon
           <li key={label} aria-current={step === i + 1 ? 'step' : undefined} className={step > i + 1 ? 'done' : ''}>{label}</li>
         ))}
       </ol>
-      {step === 1 && <PickFile onRead={start} />}
+      {step === 1 && <PickFile fy={fy} onRead={start} initialFile={initialFile} onOpsFile={onOpsFile} />}
       {step === 2 && src && <Review src={src} rows={rows} setRows={setRows} onBack={() => setStep(1)} onNext={() => setStep(3)} />}
       {step === 3 && src && <Confirm fy={fy} src={src} rows={rows} onBack={() => setStep(2)} onDone={onDone} />}
     </>
@@ -84,11 +90,15 @@ export default function PlanImport({ fy, onDone, onCancel }: { fy: number; onDon
 
 /* ------------------------------------ 1. file ------------------------------------ */
 
-function PickFile({ onRead }: { onRead: (s: Source) => void }) {
+function PickFile({ fy, onRead, initialFile, onOpsFile }: { fy: number; onRead: (s: Source) => void; initialFile?: File; onOpsFile?: (f: File) => void }) {
   const [sheetUrl, setSheetUrl] = useState('');
+  const [opsFile, setOpsFile] = useState<File | null>(null);
   const { busy, error, run } = useSubmit();
   const read = (file?: File) => file && void run(async () => {
+    setOpsFile(null);
     const bytes = new Uint8Array(await file.arrayBuffer());
+    // ไฟล์แผนปฏิบัติงานจังหวัด (แยก sheet ตามกลุ่ม) ไม่ใช่แบบ คง.2 — อย่าอ่านเป็นแผนของกรม (อาจไปอ่าน sheet ซ่อน/ปีเก่า)
+    if (bytes[0] === 0x50 && bytes[1] === 0x4b && detectPlanFileKind(readXlsx(bytes), fy) === 'OPS') { setOpsFile(file); return; }
     const sha256 = await sha256Hex(bytes);
     const local = await readLocal(bytes);
     if (local) return onRead({ fileName: file.name, file, sha256, original: local.table, meta: local.meta, fromOcr: false });
@@ -96,6 +106,9 @@ function PickFile({ onRead }: { onRead: (s: Source) => void }) {
     const pv = await call('plans.preview', { fileName: file.name, mimeType: file.type, base64: await fileToBase64(file) });
     onRead({ fileName: pv.sourceFileName, sourceFileId: pv.sourceFileId, sha256: pv.sha256, original: pv.table, meta: pv.meta, fromOcr: pv.fromOcr });
   });
+  // ไฟล์ที่ส่งต่อมา: อ่านทันทีครั้งเดียว
+  const [auto] = useState(initialFile);
+  useEffect(() => { if (auto) read(auto); }, [auto]); // eslint-disable-line react-hooks/exhaustive-deps
   const fromSheet = () => void run(async () => {
     const pv = await call('plans.preview', { fileName: 'Google Sheets', sheetUrl });
     onRead({ fileName: 'Google Sheets', sha256: '', original: pv.table, meta: pv.meta, fromOcr: false });
@@ -103,6 +116,16 @@ function PickFile({ onRead }: { onRead: (s: Source) => void }) {
   return (
     <div className="panel">
       {error && <ErrorBox error={error} />}
+      {opsFile && (
+        <div className="notice notice-warn kind-switch" role="alert">
+          <div>
+            <b>ไฟล์ "{opsFile.name}" เป็นแผนปฏิบัติงานจังหวัด ไม่ใช่แบบ คง.2</b>
+            <p style={{ margin: '4px 0 0' }}>ไฟล์นี้แยก sheet ตามกลุ่มงานและมีวันที่ดำเนินการ — ต้องนำเข้าด้วย "นำเข้าแผนปฏิบัติงานจังหวัด" ซึ่งจับคู่กับกิจกรรมในแผนเดิมโดยไม่สร้างแผนซ้ำ</p>
+            {!onOpsFile && <p style={{ margin: '4px 0 0' }}>ยังไม่มีแผนงบประมาณของกรม (คง.2) ในปีนี้ — นำเข้าแผน คง.2 ก่อน แล้วจึงนำเข้าแผนปฏิบัติงานจังหวัด</p>}
+          </div>
+          {onOpsFile && <button className="btn" onClick={() => onOpsFile(opsFile)}>นำเข้าเป็นแผนปฏิบัติงานจังหวัด</button>}
+        </div>
+      )}
       <label className="dropzone" style={{ display: 'block' }}>
         <strong>{busy ? 'กำลังอ่านไฟล์…' : 'เลือกไฟล์แผนงบประมาณ'}</strong>
         <span className="small muted">

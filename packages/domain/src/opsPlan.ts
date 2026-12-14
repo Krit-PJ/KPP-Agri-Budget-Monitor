@@ -340,3 +340,15 @@ export function opsBlockProject(
   const best = [...count.entries()].sort((a, b) => b[1] - a[1])[0];
   return best ? projects.find((p) => Number(p.seq) === best[0])?.id ?? '' : '';
 }
+
+/**
+ * ชนิดไฟล์แผน: OPS = แผนปฏิบัติงานจังหวัด (มีคอลัมน์หน่วยเบิกจ่าย/วันที่ดำเนินการ, แยก sheet ตามกลุ่ม)
+ * PLAN = แบบ คง.2 ของกรม (รายการ/หน่วยนับ/ปริมาณงาน/งบประมาณ) — ใช้พาไปยังหน้านำเข้าที่ถูกต้อง
+ */
+export function detectPlanFileKind(sheets: Array<{ name: string; rows: unknown[][] }>, fiscalYear = 2570): 'OPS' | 'PLAN' | 'UNKNOWN' {
+  const head = (rows: unknown[][]) => rows.slice(0, 20).map((r) => r.map(cell).join(' | ')).join('\n');
+  const ops = sheets.some((s) => /หน่วยเบิกจ่าย|วันที่ดำเนินการ/.test(head(s.rows)) && parseOpsSheet(s.name, s.rows, fiscalYear).length > 0);
+  if (ops) return 'OPS';
+  const plan = sheets.some((s) => { const h = head(s.rows); return /แบบ\s*คง\.?\s*2/.test(h) || (/หน่วยนับ/.test(h) && /ปริมาณ/.test(h)); });
+  return plan ? 'PLAN' : 'UNKNOWN';
+}
