@@ -197,6 +197,13 @@ function EntryEditable({ e, user, onChange, unitName }: { e: EntryActivity; user
   const [formKey, setFormKey] = useState(0);
   const [wsOpen, setWsOpen] = useState(false);
   const { error, run } = useSubmit();
+  const editMemo = (id: string) => void run(async () => {
+    const m = await call('memos.get', { id });
+    setMode('memo');
+    setSaved(null);
+    setEditing(m);
+    setWsOpen(true);
+  });
   const openMemo = (id: string) => void run(async () => {
     const m = await call('memos.get', { id });
     setMode('memo');
@@ -220,7 +227,7 @@ function EntryEditable({ e, user, onChange, unitName }: { e: EntryActivity; user
           {!saved && (
             <div className="memo-launch">
               <div>
-                <h3 className="rec-h3">บันทึกข้อความตรวจสอบเอกสารเพื่อขอเบิกเงินราชการ</h3>
+                <h3 className="rec-h3">บันทึกข้อความตรวจสอบเอกสารเพื่อขอเบิก/ขอยืมเงินราชการ</h3>
                 <p className="small muted" style={{ margin: 0 }}>กรอกเฉพาะช่องสีเหลือง ระบบเติมงบ ยอดเบิก รหัส และผู้ลงนามให้ · ดูหน้าเอกสารจริงขณะกรอก · บันทึกแล้วนับเป็นเบิกจ่ายทันที</p>
               </div>
               <button type="button" className="btn btn-lg" onClick={() => { setEditing(undefined); setWsOpen(true); }}>เริ่มจัดทำบันทึกข้อความ</button>
@@ -233,7 +240,7 @@ function EntryEditable({ e, user, onChange, unitName }: { e: EntryActivity; user
           )}
         </>
       ) : <QuickEntry e={e} user={user} onChange={onChange} />}
-      <History e={e} user={user} unitName={unitName} onChange={onChange} onOpenMemo={openMemo} />
+      <History e={e} user={user} unitName={unitName} onChange={onChange} onOpenMemo={openMemo} onEditMemo={e.canEdit ? editMemo : undefined} />
     </>
   );
 }
@@ -391,7 +398,7 @@ function QuickEntry({ e, user, onChange }: { e: EntryActivity; user: SessionUser
   );
 }
 
-function History({ e, user, unitName, onChange, onOpenMemo }: { e: EntryActivity; user: SessionUser; unitName: (id: string) => string; onChange: () => void; onOpenMemo: (id: string) => void }) {
+function History({ e, user, unitName, onChange, onOpenMemo, onEditMemo }: { e: EntryActivity; user: SessionUser; unitName: (id: string) => string; onChange: () => void; onOpenMemo: (id: string) => void; onEditMemo?: (id: string) => void }) {
   const toast = useToast();
   const { busy, error, run } = useSubmit();
   const [voiding, setVoiding] = useState('');
@@ -418,7 +425,14 @@ function History({ e, user, unitName, onChange, onOpenMemo }: { e: EntryActivity
                   <td data-label="ครั้งที่" className="primary">ครั้งที่ {h.no}</td>
                   <td data-label="วันที่">{formatThaiDate(h.date)}</td>
                   <td data-label="เลขที่หนังสือ">{h.docNo || '–'}{h.hasFile && <span className="xs muted"> · มีรูปหนังสือ</span>}
-                    {h.memoId && <> <button type="button" className="btn btn-ghost btn-sm" onClick={() => onOpenMemo(h.memoId!)}>บันทึกข้อความ</button></>}</td>
+                    {h.memoBorrow && <span className="badge badge-borrow">ยืม</span>}
+                    {h.memoId && (
+                      <span className="memo-acts">
+                        {onEditMemo && <button type="button" className="btn btn-sm" onClick={() => onEditMemo(h.memoId!)}>แก้ไขบันทึกข้อความ</button>}
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => onOpenMemo(h.memoId!)}>ดูบันทึก</button>
+                        {h.memoPdf && <a className="btn btn-ghost btn-sm" href={h.memoPdf} target="_blank" rel="noopener noreferrer">PDF</a>}
+                      </span>
+                    )}</td>
                   <td data-label="พื้นที่">{unitName(h.unitId)}</td>
                   <td data-label="จำนวนเงิน (บาท)" className="r num">{formatBaht(h.amountSatang)}</td>
                   <td data-label="สถานะ">{STATUS_TEXT[h.status] ?? h.status}</td>

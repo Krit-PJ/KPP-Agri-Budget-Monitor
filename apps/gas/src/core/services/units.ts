@@ -301,7 +301,11 @@ export function entryActivities(ctx: Ctx, b: { fiscalYear: number }): EntryActiv
   const disbs = live(ctx.env.db.list<Disbursement>('Disbursements')).filter((x) => pids.has(x.projectId));
   const shares = activityUnitsOf(ctx);
   const pao = provinceUnitId(listUnits(ctx));
-  const memoOf = new Map(live(ctx.env.db.list<Memo>('Memos')).map((m) => [m.disbursementId, m.id]));
+  const memoOf = new Map(live(ctx.env.db.list<Memo>('Memos')).map((m) => [m.disbursementId, m]));
+  const memoInfo = (m: Memo | undefined) => (m ? {
+    memoId: m.id, memoBorrow: /"kind":"BORROW"/.test(String(m.data)) || undefined,
+    memoPdf: m.pdfFileId && !String(m.pdfFileId).startsWith('mem-') ? `https://drive.google.com/file/d/${m.pdfFileId}/view` : undefined,
+  } : {});
   const out: EntryActivity[] = [];
   const emit = (p: Project, a: Activity | null) => {
     const aid = a?.id ?? '';
@@ -319,7 +323,7 @@ export function entryActivities(ctx: Ctx, b: { fiscalYear: number }): EntryActiv
     out.push({
       activityId: aid, projectId: p.id, projectCode: p.projectCode, projectName: p.name, activityName: a?.name ?? 'งบระดับโครงการ',
       workgroupId: p.workgroupId, budget: bud.currentBudget, disbursed: bud.disbursed, committed: bud.committed, hasAreas: unitShares.length > 0, units,
-      history: live_.map((x, i) => ({ id: x.id, no: i + 1, date: x.date, amountSatang: x.amountSatang, docNo: x.docNo, unitId: x.unitId || pao, status: x.status, hasFile: !!x.attachmentId, memoId: canEdit ? memoOf.get(x.id) : undefined })),
+      history: live_.map((x, i) => ({ id: x.id, no: i + 1, date: x.date, amountSatang: x.amountSatang, docNo: x.docNo, unitId: x.unitId || pao, status: x.status, hasFile: !!x.attachmentId, ...(canEdit ? memoInfo(memoOf.get(x.id)) : {}) })),
       canEdit,
     });
   };

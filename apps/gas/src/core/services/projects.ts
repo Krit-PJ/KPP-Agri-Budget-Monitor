@@ -405,12 +405,26 @@ export function setDisbursementStatus(ctx: Ctx, b: { id: string; version: number
  * - Admin ยกเลิกได้เฉพาะรายการ COMMITTED ในขอบเขตตน
  * - รายการ APPROVED/PAID ยกเลิกได้เฉพาะ Super Admin (ADR-002)
  */
-export function voidDisbursement(ctx: Ctx, b: { id: string; reason: string; replacement?: { amountSatang: number; date: string; docNo?: string; description?: string; status: Disbursement['status'] } }): { voided: Disbursement; replacement: Disbursement | null } {
+type VoidInput = { id: string; reason: string; replacement?: { amountSatang: number; date: string; docNo?: string; description?: string; status: Disbursement['status'] } };
+export function voidDisbursement(ctx: Ctx, b: VoidInput): { voided: Disbursement; replacement: Disbursement | null } {
+  return voidDisbursementCore(ctx, b, false);
+}
+
+/**
+ * ใช้ภายในเท่านั้น (ไม่เปิดผ่าน router): แก้ยอดของบันทึกข้อความโดยเจ้าหน้าที่ของกลุ่ม (ADR-012)
+ * — ยกเลิกรายการเดิมและบันทึกรายการแทนที่ทันที (ยอดสุทธิของกิจกรรมไม่หายไประหว่างทาง)
+ */
+export function replaceMemoDisbursement(ctx: Ctx, b: VoidInput & { replacement: NonNullable<VoidInput['replacement']> }): { voided: Disbursement; replacement: Disbursement } {
+  const r = voidDisbursementCore(ctx, b, true);
+  return { voided: r.voided, replacement: r.replacement! };
+}
+
+function voidDisbursementCore(ctx: Ctx, b: VoidInput, memoEdit: boolean): { voided: Disbursement; replacement: Disbursement | null } {
   const cur = findById<Disbursement>(ctx, 'Disbursements', String(b.id), 'รายการเบิกจ่าย');
   const p = findById<Project>(ctx, 'Projects', cur.projectId, 'โครงการ');
   const u = requireWorkgroup(ctx, p.workgroupId);
   if (cur.status === 'VOID') throw new AppError('VALIDATION_FAILED', 'รายการนี้ถูกยกเลิกแล้ว');
-  if (cur.status !== 'COMMITTED' && u.role !== 'superadmin') {
+  if (cur.status !== 'COMMITTED' && u.role !== 'superadmin' && !(memoEdit && b.replacement)) {
     throw new AppError('FORBIDDEN_SCOPE', 'รายการที่อนุมัติ/จ่ายแล้ว ยกเลิกได้เฉพาะ Super Admin');
   }
   const reason = cleanText(b.reason, 300);

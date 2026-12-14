@@ -6,7 +6,7 @@
  * ให้ตัวอักษรบนกระดาษสูงเท่ากับหนังสือราชการที่พิมพ์ด้วย TH Sarabun 16pt
  */
 import {
-  GARUDA_JPEG_BASE64, MEMO_FONT_PT, formatThaiDateLong, memoBody, memoDocNo, memoText, protectGroups, type MemoData,
+  GARUDA_JPEG_BASE64, MEMO_FINANCE_TITLE, MEMO_FONT_PT, formatThaiDateLong, memoBody, memoDensity, memoDocNo, memoSubject, memoText, protectGroups, type MemoData,
 } from '@kpp/domain';
 
 const CM = 28.3465; // pt ต่อ 1 ซม.
@@ -14,9 +14,11 @@ const FONT = 'Sarabun';
 const BODY = MEMO_FONT_PT.body;
 const LABEL = MEMO_FONT_PT.label;
 const INDENT = 2.5 * CM;
-/** ระยะบรรทัด: Sarabun ใน Docs บรรทัดเดี่ยว ≈1.3 em — ×1.15 ใกล้เคียงระยะบรรทัดของ TH Sarabun 16pt */
-const LINE = 1.15;
-const SECTION_GAP = 6;
+/** ระยะบรรทัด: Sarabun ใน Docs บรรทัดเดี่ยว ≈1.3 em — ×1.15 ใกล้เคียงระยะบรรทัดของ TH Sarabun 16pt (ลดลงอัตโนมัติเมื่อเนื้อหายาว ให้จบในหน้าเดียว) */
+let LINE = 1.15;
+let SECTION_GAP = 6;
+/** เส้นประคั่นใต้ "เรื่อง" — เครื่องหมาย "-" ของ Sarabun กว้าง 0.34 em → 118 ตัว ≈ 97% ของความกว้างเนื้อหา */
+const RULE = '-'.repeat(118);
 const DOTS = '................................................';
 
 type Para = GoogleAppsScript.Document.Paragraph;
@@ -53,6 +55,10 @@ function cellPara(c: Cell, first: boolean, align: GoogleAppsScript.Document.Hori
 
 export function buildMemoDoc(name: string, d: MemoData): GoogleAppsScript.Document.Document {
   const H = DocumentApp.HorizontalAlignment;
+  const dens = memoDensity(d);
+  LINE = dens.line;
+  SECTION_GAP = dens.gap;
+  const G = SECTION_GAP / 6; // ตัวคูณช่องไฟส่วนอื่น
   const tx = (s: string) => protectGroups(memoText(d, s));
   const bodyAlign = d.align === 'justify' ? H.JUSTIFY : H.LEFT;
 
@@ -64,7 +70,7 @@ export function buildMemoDoc(name: string, d: MemoData): GoogleAppsScript.Docume
 
   // หัว: ครุฑ (วางลอย) มุมซ้ายบน + "บันทึกข้อความ" กึ่งกลางหน้า — ใช้ย่อหน้าแรกของเอกสาร (ไม่มีบรรทัดว่างเกิน)
   const title = style(body.getChild(0).asParagraph(), H.CENTER);
-  title.setSpacingBefore(12).setSpacingAfter(14);
+  title.setSpacingBefore(12 * G).setSpacingAfter(10 + 4 * G);
   const img = title.addPositionedImage(Utilities.newBlob(Utilities.base64Decode(GARUDA_JPEG_BASE64), 'image/jpeg', 'garuda.jpg'));
   img.setWidth(Math.round(1.5 * CM)).setHeight(Math.round(1.5 * CM)).setLeftOffset(0).setTopOffset(0).setLayout(DocumentApp.PositionedLayout.ABOVE_TEXT);
   run(title, 'บันทึกข้อความ', MEMO_FONT_PT.title, true);
@@ -85,7 +91,10 @@ export function buildMemoDoc(name: string, d: MemoData): GoogleAppsScript.Docume
 
   const subj = style(body.appendParagraph(''), H.LEFT);
   run(subj, 'เรื่อง', LABEL, true);
-  run(subj, `  ${tx(d.subject)}`, BODY);
+  run(subj, `  ${tx(memoSubject(d))}`, BODY);
+  // เส้นประคั่นใต้เรื่อง (ตามแบบฟอร์ม)
+  const rule = style(body.appendParagraph(''), H.LEFT);
+  run(rule, RULE, BODY);
 
   const to = style(body.appendParagraph(''), H.LEFT, SECTION_GAP);
   run(to, 'เรียน', BODY);
@@ -115,7 +124,7 @@ export function buildMemoDoc(name: string, d: MemoData): GoogleAppsScript.Docume
   }
 
   // ผู้ลงนาม: ซ้าย = ผู้จัดทำ (ผู้ใช้ที่เข้าสู่ระบบ) ขวา = หัวหน้ากลุ่ม
-  body.appendParagraph('').setSpacingBefore(0).setSpacingAfter(0);
+  style(body.appendParagraph(''), H.LEFT).setLineSpacing(G < 1 ? 0.6 : 1);
   const sig = layoutTable(body, 2, [contentW / 2, contentW / 2]);
   const people = [d.signer, d.head];
   people.forEach((person, i) => {
@@ -129,11 +138,32 @@ export function buildMemoDoc(name: string, d: MemoData): GoogleAppsScript.Docume
     rows.forEach((r, j) => run(cellPara(c, j === 0, H.CENTER), r, BODY));
   });
 
+  // ฝ่ายบริหารทั่วไป/งานการเงิน บัญชี และพัสดุ — เว้นว่างให้ฝ่ายการเงินกรอกด้วยมือ
+  const fin = style(body.appendParagraph(''), H.LEFT, 10 + 4 * G);
+  run(fin, MEMO_FINANCE_TITLE, BODY);
+  for (const l of [
+    '☐  เอกสารถูกต้องตามระเบียบฯ',
+    '☐  งบประมาณ   ☐ มี   ☐ ไม่มี',
+    `☐  ส่งคืนแก้ไข เนื่องจาก ${DOTS}${DOTS.slice(0, 24)}`,
+    '☐  เห็นควรอนุมัติ',
+  ]) {
+    const p = style(body.appendParagraph(''), H.LEFT);
+    p.setIndentStart(INDENT + 0.5 * CM).setIndentFirstLine(INDENT + 0.5 * CM);
+    run(p, l, BODY);
+  }
+  style(body.appendParagraph(''), H.LEFT).setLineSpacing(G < 1 ? 0.6 : 1);
+  const fsig = layoutTable(body, 2, [contentW / 2, contentW / 2]);
+  for (let i = 0; i < 2; i++) {
+    const c = fsig.getRow(0).getCell(i);
+    ['(ลงชื่อ)........................................................', `(${DOTS})`, `ตำแหน่ง ${DOTS}`]
+      .forEach((r, j) => run(cellPara(c, j === 0, H.CENTER), r, BODY));
+  }
+
   // อนุมัติ
-  const ap = style(body.appendParagraph(''), H.CENTER, 18);
-  run(ap, 'อนุมัติ', BODY);
+  const ap = style(body.appendParagraph(''), H.CENTER, 8 + 6 * G);
+  run(ap, 'อนุมัติ', BODY, true);
   for (const r of ['(ลงชื่อ)........................................................', `(${DOTS})`, `ตำแหน่ง ${DOTS}`]) {
-    run(style(body.appendParagraph(''), H.CENTER, r.startsWith('(ลงชื่อ)') ? 14 : 0), r, BODY);
+    run(style(body.appendParagraph(''), H.CENTER, r.startsWith('(ลงชื่อ)') ? 6 + 6 * G : 0), r, BODY);
   }
 
   return doc;

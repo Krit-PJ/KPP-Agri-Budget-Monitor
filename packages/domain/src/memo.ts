@@ -143,6 +143,7 @@ export function protectGroups(text: string): string {
 /* ---------------- ข้อมูลบันทึกข้อความ ---------------- */
 
 export type MemoAlign = 'left' | 'justify';
+export type MemoKind = 'DISBURSE' | 'BORROW';
 
 export interface MemoPerson {
   /** ชื่อพร้อมคำนำหน้า เช่น "นายกิตติ โพธิ์จวง" */
@@ -174,7 +175,10 @@ export interface MemoData {
   /** วันที่ของบันทึก (ISO) */
   date: string;
   to: string;
+  /** เรื่อง — แก้ได้อิสระ (ว่าง = ตามประเภท) */
   subject: string;
+  /** ประเภท: ขอเบิก (ค่าเริ่มต้น) / ขอยืมเงินราชการ — เปลี่ยนเรื่องและถ้อยคำในเนื้อหาให้สอดคล้องกัน */
+  kind?: MemoKind;
   /** หนังสืออ้างถึงจากอำเภอ/หน่วย */
   refNo: string;
   refDate: string;
@@ -214,6 +218,21 @@ export const MEMO_FONT_PT = sizes(SARABUN_SCALE);
 export const MEMO_WEB_FONT_PT = sizes(0.4 / (1253 / 2048));
 
 export const MEMO_SUBJECT = 'ตรวจสอบเอกสารเพื่อขอเบิกเงินราชการ';
+export const MEMO_SUBJECT_BORROW = 'ตรวจสอบเอกสารเพื่อขอยืมเงินราชการ';
+export const MEMO_KIND_LABEL: Record<MemoKind, string> = { DISBURSE: 'ขอเบิก', BORROW: 'ขอยืม' };
+/** เรื่องตามประเภท */
+export function memoDefaultSubject(kind: MemoKind | undefined): string {
+  return kind === 'BORROW' ? MEMO_SUBJECT_BORROW : MEMO_SUBJECT;
+}
+/** เรื่องที่ใช้จริง */
+export function memoSubject(d: Pick<MemoData, 'subject' | 'kind'>): string {
+  return d.subject.trim() || memoDefaultSubject(d.kind);
+}
+/** เปลี่ยนประเภท — ถ้าเรื่องยังเป็นค่าอัตโนมัติของประเภทเดิม ให้เปลี่ยนตามด้วย */
+export function withMemoKind<T extends Pick<MemoData, 'subject' | 'kind'>>(d: T, kind: MemoKind): T {
+  const auto = !d.subject.trim() || d.subject.trim() === MEMO_SUBJECT || d.subject.trim() === MEMO_SUBJECT_BORROW;
+  return { ...d, kind, subject: auto ? memoDefaultSubject(kind) : d.subject };
+}
 export const MEMO_DEFAULT_TO = 'เกษตรจังหวัดกำแพงเพชร';
 
 /** คงเหลือหลังการขอเบิกครั้งนี้ */
@@ -222,6 +241,8 @@ export function memoRemaining(d: Pick<MemoData, 'budgetSatang' | 'previousSatang
 }
 
 const money = (s: Satang) => `${formatMoneyPlain(s)} บาท (${bahtText(s)})`;
+/** ยอดที่ผ่านมาเป็นศูนย์ แสดง "-  บาท" ตามแบบฟอร์ม */
+const moneyOrDash = (s: Satang) => (s === 0 ? '-  บาท' : money(s));
 
 /** "อำเภอเมืองกำแพงเพชร" — เติม "อำเภอ" ให้ถ้ายังไม่มีคำนำหน้าหน่วยงาน */
 function fromUnit(s: string): string {
@@ -232,7 +253,7 @@ function fromUnit(s: string): string {
 
 /** ช่องของบันทึกข้อความ (ใช้เชื่อมตัวอย่างหน้าเอกสาร ↔ ช่องในฟอร์ม) */
 export type MemoField =
-  | 'orgLine' | 'fax' | 'docNumber' | 'date' | 'to' | 'refNo' | 'refDate' | 'refFrom' | 'expense'
+  | 'orgLine' | 'fax' | 'docNumber' | 'date' | 'to' | 'subject' | 'refNo' | 'refDate' | 'refFrom' | 'expense'
   | 'projectName' | 'mainActivityName' | 'fund' | 'budgetCode' | 'mainActivityCode' | 'subActivityName'
   | 'budget' | 'previous' | 'request' | 'remaining' | 'checks' | 'signer' | 'head';
 /** ช่องที่เจ้าหน้าที่กรอก (ที่เหลือระบบเติมให้) */
@@ -247,13 +268,14 @@ export function memoParagraphParts(d: MemoData, opts: { keepEmpty?: boolean } = 
   const sp = P(' ');
   const join = (groups: MemoPart[][]): MemoPart[] => groups.filter((g) => g.length).flatMap((g, i) => (i ? [sp, ...g] : g));
   const moneyParts = (s: Satang, f: MemoField) => [P(money(s), f)];
+  const verb = d.kind === 'BORROW' ? 'ขอยืมเงิน' : 'ขอเบิกเงิน';
   const ref = join([
     d.refNo || k ? [P('ตามหนังสือที่ '), P(d.refNo.trim(), 'refNo')] : [],
     d.refDate || k ? [P('ลงวันที่ '), P(d.refDate ? formatThaiDateLong(d.refDate) : '', 'refDate')] : [],
     d.refFrom || k ? [P('ของ'), P(fromUnit(d.refFrom), 'refFrom')] : [],
   ]);
   const first = join([
-    ref.length ? [...ref, P(' ได้ส่งเอกสารหลักฐานเพื่อขอเบิกเงิน'), P(d.expense.trim(), 'expense')] : [P('ขอส่งเอกสารหลักฐานเพื่อขอเบิกเงิน'), P(d.expense.trim(), 'expense')],
+    ref.length ? [...ref, P(` ได้ส่งเอกสารหลักฐานเพื่อ${verb}`), P(d.expense.trim(), 'expense')] : [P(`ขอส่งเอกสารหลักฐานเพื่อ${verb}`), P(d.expense.trim(), 'expense')],
     d.projectName ? [P(d.projectName.startsWith('โครงการ') ? d.projectName : `โครงการ${d.projectName}`, 'projectName')] : [],
     d.mainActivityName ? [P(d.mainActivityName.startsWith('กิจกรรม') ? d.mainActivityName : `กิจกรรม${d.mainActivityName}`, 'mainActivityName')] : [],
     d.fund ? [P('('), P(d.fund, 'fund'), P(')')] : [],
@@ -264,8 +286,8 @@ export function memoParagraphParts(d: MemoData, opts: { keepEmpty?: boolean } = 
   if (d.subActivityName) lines.push([P('กิจกรรมย่อย '), P(d.subActivityName, 'subActivityName')]);
   lines.push(
     [P('ยอดเงินงบประมาณ '), ...moneyParts(d.budgetSatang, 'budget')],
-    [P('ขอเบิกเงิน/ยืมเงินราชการมาแล้ว เป็นจำนวนเงิน '), ...moneyParts(d.previousSatang, 'previous')],
-    [P('ขอเบิกเงินราชการครั้งนี้ เป็นจำนวนเงิน '), ...moneyParts(d.requestSatang, 'request')],
+    [P('ขอเบิกเงิน/ยืมเงินราชการมาแล้ว เป็นจำนวนเงิน '), P(moneyOrDash(d.previousSatang), 'previous')],
+    [P(`${verb}ราชการครั้งนี้ เป็นจำนวนเงิน `), ...moneyParts(d.requestSatang, 'request')],
     [P('งบประมาณคงเหลือ '), ...moneyParts(memoRemaining(d), 'remaining')],
   );
   return lines;
@@ -286,7 +308,7 @@ export function memoBody(d: MemoData): string[] {
 export function memoOverrideStale(d: MemoData): boolean {
   if (!d.bodyOverride?.length) return false;
   const text = d.bodyOverride.join('\n');
-  return [d.budgetSatang, d.previousSatang, d.requestSatang, memoRemaining(d)].some((s) => !text.includes(formatMoneyPlain(s)));
+  return [d.budgetSatang, d.requestSatang, memoRemaining(d), ...(d.previousSatang ? [d.previousSatang] : [])].some((s) => !text.includes(formatMoneyPlain(s)));
 }
 
 /** ตรวจข้อมูลก่อนบันทึก — คืนรายการข้อผิดพลาด (ภาษาไทย) */
@@ -294,9 +316,10 @@ export function validateMemo(d: MemoData): string[] {
   const e: string[] = [];
   if (!d.docNumber.trim()) e.push('กรุณากรอกเลขที่หนังสือ');
   if (!d.date) e.push('กรุณาเลือกวันที่');
-  if (!d.expense.trim()) e.push('กรุณาระบุรายการค่าใช้จ่ายที่ขอเบิก');
-  if (!(d.requestSatang > 0)) e.push('ยอดขอเบิกครั้งนี้ต้องมากกว่า 0');
-  if (memoRemaining(d) < 0) e.push('ยอดขอเบิกเกินงบประมาณคงเหลือของกิจกรรม');
+  if (!d.expense.trim()) e.push('กรุณาระบุรายการค่าใช้จ่ายที่ขอเบิก/ขอยืม');
+  if (memoSubject(d).length > 120) e.push('เรื่องยาวเกิน 120 ตัวอักษร');
+  if (!(d.requestSatang > 0)) e.push('ยอดขอเบิก/ขอยืมครั้งนี้ต้องมากกว่า 0');
+  if (memoRemaining(d) < 0) e.push('ยอดขอเบิก/ขอยืมเกินงบประมาณคงเหลือของกิจกรรม');
   if (d.checks.ok && d.checks.returnFix) e.push('เลือกได้อย่างใดอย่างหนึ่ง: ถูกต้องตามคู่มือ หรือ ส่งคืนแก้ไข');
   if (d.checks.returnFix && !d.checks.returnReason.trim()) e.push('กรุณาระบุเหตุผลที่ส่งคืนแก้ไข');
   if (!d.signer.name.trim()) e.push('ไม่พบชื่อผู้ลงนาม — กรุณากรอกข้อมูลของฉันให้ครบ');
@@ -348,3 +371,26 @@ export function withTitle(title: string | undefined, fullName: string): string {
   if (!t || n.startsWith(t)) return n;
   return `${t}${n}`;
 }
+
+/** ตัวอักษรเฉลี่ยของ Sarabun/TH Sarabun ≈0.45 em → ราว 90 ตัว/บรรทัด (ใช้ 84 เผื่อการตัดคำ) */
+const CHARS_PER_LINE = 84;
+
+/**
+ * ความแน่นของหน้า: ประมาณจำนวนบรรทัดทั้งฉบับ แล้วเลือกระยะบรรทัด/ช่องไฟให้จบในหนึ่งหน้า A4
+ * level 0 = ปกติ, 1 = กระชับ, 2 = กระชับมาก (ใช้ร่วมกันทั้ง Google Doc และตัวอย่างบนเว็บ)
+ */
+export function memoDensity(d: MemoData): { level: 0 | 1 | 2; line: number; gap: number; lines: number } {
+  const lines = (t: string) => Math.max(1, Math.ceil(t.length / CHARS_PER_LINE));
+  const bodyLines = memoBody(d).reduce((a, t, i) => a + lines(i === 0 ? `${'x'.repeat(14)}${t}` : t), 0);
+  const fixed = lines(`ส่วนราชการ  ${d.orgLine}  โทรศัพท์ ${d.fax}`) + lines(`เรื่อง  ${memoSubject(d)}`) + 3 // ที่/เส้นประ/เรียน
+    + 4 + 4 + (d.signer.line2 || d.head.line2 ? 1 : 0) // ตรวจสอบแล้ว + ผู้ลงนาม
+    + 5 + 3 + 4; // ฝ่ายบริหาร + ผู้ลงนาม 2 คน + อนุมัติ
+  const total = fixed + bodyLines;
+  if (total <= 37) return { level: 0, line: 1.15, gap: 6, lines: total };
+  if (total <= 41) return { level: 1, line: 1.05, gap: 4, lines: total };
+  return { level: 2, line: 1.0, gap: 2, lines: total };
+}
+
+/** ส่วนของฝ่ายบริหารทั่วไป/งานการเงิน บัญชี และพัสดุ (เว้นว่างให้ฝ่ายการเงินกรอกด้วยมือ) */
+export const MEMO_FINANCE_TITLE = 'ฝ่ายบริหารทั่วไป/งานการเงิน บัญชี และพัสดุ';
+export const MEMO_FINANCE_CHECKS = ['เอกสารถูกต้องตามระเบียบฯ', 'งบประมาณ', 'ส่งคืนแก้ไข เนื่องจาก', 'เห็นควรอนุมัติ'] as const;

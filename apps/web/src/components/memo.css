@@ -38,9 +38,23 @@
 }
 .m-box.is-btn { cursor: pointer; }
 .m-box.is-btn:focus-visible { outline: 3px solid var(--focus, #c9a227); outline-offset: 2px; }
-.m-sigs { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5em; margin-top: 18pt; text-align: center; }
-.m-approve { text-align: center; margin-top: 14pt; }
-.m-gap2 { margin-top: 14pt !important; }
+.m-sigs { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5em; margin-top: 14pt; text-align: center; }
+.m-approve { text-align: center; margin-top: 12pt; }
+.m-gap2 { margin-top: 12pt !important; }
+/* เส้นประคั่นใต้ "เรื่อง" */
+.m-rule { height: 0; border-top: 1.2px dashed #000; margin: 4pt 0 2pt !important; }
+/* ฝ่ายบริหารทั่วไป/งานการเงิน บัญชี และพัสดุ (เว้นว่างให้ฝ่ายการเงินกรอก) */
+.m-finance { margin-top: 14pt; }
+.m-finance .m-check { padding-left: 3cm; }
+.m-sigs-fin { margin-top: 12pt; }
+/* ความแน่นของหน้า (memoDensity) ให้จบในหนึ่งหน้า A4 เหมือน Google Doc */
+.memo-page.dens-1 { line-height: 1.48; }
+.memo-page.dens-1 .m-sigs, .memo-page.dens-1 .m-finance { margin-top: 10pt; }
+.memo-page.dens-1 .m-approve, .memo-page.dens-1 .m-gap2 { margin-top: 8pt !important; }
+.memo-page.dens-2 { line-height: 1.38; }
+.memo-page.dens-2 .m-sigs, .memo-page.dens-2 .m-finance { margin-top: 6pt; }
+.memo-page.dens-2 .m-approve, .memo-page.dens-2 .m-gap2 { margin-top: 5pt !important; }
+.memo-page.dens-2 .m-head { height: 1.3cm; }
 
 /* ย่อให้พอดีจอ */
 .a4-fit { position: relative; width: 100%; overflow: hidden; }

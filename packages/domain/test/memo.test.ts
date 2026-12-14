@@ -83,8 +83,26 @@ describe('memo body', () => {
   });
   it('validates', () => {
     expect(validateMemo(base)).toEqual([]);
-    expect(validateMemo({ ...base, requestSatang: 900_000 })).toContain('ยอดขอเบิกเกินงบประมาณคงเหลือของกิจกรรม');
+    expect(validateMemo({ ...base, requestSatang: 900_000 })).toContain('ยอดขอเบิก/ขอยืมเกินงบประมาณคงเหลือของกิจกรรม');
     expect(validateMemo({ ...base, checks: { ok: true, returnFix: true, returnReason: '', forward: false } }).length).toBe(2);
+  });
+});
+
+describe('borrow kind, subject and density', () => {
+  it('switches subject and wording between ขอเบิก and ขอยืม, keeps a custom subject', async () => {
+    const { withMemoKind, memoSubject, memoParagraphs, memoDensity } = await import('../src/index');
+    const b = withMemoKind(base, 'BORROW');
+    expect(memoSubject(b)).toBe('ตรวจสอบเอกสารเพื่อขอยืมเงินราชการ');
+    const t = memoParagraphs(b).join('\n');
+    expect(t).toContain('เพื่อขอยืมเงิน');
+    expect(t).toContain('ขอยืมเงินราชการครั้งนี้');
+    expect(memoSubject(withMemoKind(b, 'DISBURSE'))).toBe('ตรวจสอบเอกสารเพื่อขอเบิกเงินราชการ');
+    const custom = withMemoKind({ ...base, subject: 'ตรวจสอบเอกสารเพื่อขอเบิกเงินค่าตอบแทน' }, 'BORROW');
+    expect(custom.subject).toBe('ตรวจสอบเอกสารเพื่อขอเบิกเงินค่าตอบแทน');
+    // ยอดที่ผ่านมาเป็นศูนย์ แสดงขีด
+    expect(memoParagraphs({ ...base, previousSatang: 0 }).join('\n')).toContain('มาแล้ว เป็นจำนวนเงิน -  บาท');
+    expect(memoDensity(base).level).toBe(0);
+    expect(memoDensity({ ...base, expense: 'ค่า'.repeat(400) }).level).toBe(2);
   });
 });
 

@@ -828,3 +828,10 @@ input.is-invalid { border-color: var(--clay); background: #fbeeea; }
   .pb-add-form { margin: var(--s2); }
 }
 .head-save { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin-top: var(--s2); }
+
+/* ===== บันทึกข้อความ: แก้ไขจากประวัติ / ประเภทขอเบิก-ขอยืม (ADR-012) ===== */
+.memo-acts { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: 6px; vertical-align: middle; }
+.badge-borrow { background: #f6edd6; color: #6b4c0c; margin-left: 6px; }
+.kind-pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin-bottom: var(--s3); }
+.kind-pick .kind-l { font-weight: 700; }
+.kind-pick .segmented button { min-height: 44px; font-size: 1rem; padding: 8px var(--s4); }

@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import {
-  GARUDA_JPEG_BASE64, MEMO_STAFF_FIELDS, MEMO_WEB_FONT_PT, formatThaiDateLong, memoBody, memoParagraphParts, memoText, wrapSegments,
+  GARUDA_JPEG_BASE64, MEMO_FINANCE_TITLE, MEMO_STAFF_FIELDS, MEMO_WEB_FONT_PT, formatThaiDateLong, memoBody, memoDensity, memoParagraphParts, memoSubject,
+  memoText, wrapSegments,
   type MemoData, type MemoField, type MemoPart,
 } from '@kpp/domain';
 import './memo.css';
@@ -47,10 +48,10 @@ function Box({ on, label, onToggle }: { on: boolean; label: string; onToggle?: (
 export interface MemoGuide { onField?: (f: MemoField) => void }
 
 const FIELD_LABEL: Record<MemoField, string> = {
-  orgLine: 'ส่วนราชการ', fax: 'โทรศัพท์', docNumber: 'เลขที่หนังสือ', date: 'วันที่', to: 'เรียน', refNo: 'เลขที่หนังสืออ้างถึง',
+  orgLine: 'ส่วนราชการ', fax: 'โทรศัพท์', docNumber: 'เลขที่หนังสือ', date: 'วันที่', to: 'เรียน', subject: 'เรื่อง', refNo: 'เลขที่หนังสืออ้างถึง',
   refDate: 'วันที่หนังสืออ้างถึง', refFrom: 'หน่วยที่ส่งมา', expense: 'รายการค่าใช้จ่าย', projectName: 'โครงการ', mainActivityName: 'กิจกรรม',
   fund: 'แหล่งงบ', budgetCode: 'รหัสงบประมาณ', mainActivityCode: 'รหัสกิจกรรมหลัก', subActivityName: 'กิจกรรมย่อย', budget: 'งบประมาณ',
-  previous: 'เบิกมาแล้ว', request: 'ขอเบิกครั้งนี้', remaining: 'คงเหลือ', checks: 'ผลการตรวจสอบ', signer: 'ผู้ตรวจสอบ', head: 'หัวหน้ากลุ่ม',
+  previous: 'เบิกมาแล้ว', request: 'ขอเบิก/ขอยืมครั้งนี้', remaining: 'คงเหลือ', checks: 'ผลการตรวจสอบ', signer: 'ผู้ตรวจสอบ', head: 'หัวหน้ากลุ่ม',
 };
 
 /** หน้า A4 ของบันทึกข้อความ (ขนาดจริง) — ใช้ทั้งตัวอย่างบนจอ ยืนยันก่อนบันทึก และพิมพ์ (พิมพ์ไม่มีไฮไลต์) */
@@ -79,7 +80,7 @@ export function MemoDocument({ d, onToggle, guide }: { d: MemoData; onToggle?: (
   const body = override ? memoBody(d).map((t) => [{ t } as MemoPart]) : memoParagraphParts(d, { keepEmpty: !!guide });
   const style = { '--m-body': `${MEMO_WEB_FONT_PT.body}pt`, '--m-label': `${MEMO_WEB_FONT_PT.label}pt`, '--m-title': `${MEMO_WEB_FONT_PT.title}pt` } as React.CSSProperties;
   return (
-    <article className={`memo-page align-${d.align} ${guide ? 'is-guide' : ''}`} style={style} lang="th" aria-label="บันทึกข้อความ">
+    <article className={`memo-page align-${d.align} dens-${memoDensity(d).level} ${guide ? 'is-guide' : ''}`} style={style} lang="th" aria-label="บันทึกข้อความ">
       <header className="m-head">
         <img src={GARUDA} alt="ตราครุฑ" className="m-garuda" />
         <h1 className="m-title">บันทึกข้อความ</h1>
@@ -89,7 +90,8 @@ export function MemoDocument({ d, onToggle, guide }: { d: MemoData; onToggle?: (
         <p className="m-line"><b className="m-label">ที่</b> {d.docPrefix && <span className="nw">{tx(d.docPrefix.replace(/\/$/, ''))}/</span>}<F f="docNumber" s={d.docNumber} nowrap /></p>
         <p className="m-line"><b className="m-label">วันที่</b> <F f="date" s={formatThaiDateLong(d.date)} nowrap /></p>
       </div>
-      <p className="m-line"><b className="m-label">เรื่อง</b> <T s={d.subject} /></p>
+      <p className="m-line"><b className="m-label">เรื่อง</b> <F f="subject" s={memoSubject(d)} /></p>
+      <p className="m-rule" aria-hidden="true" />
       <p className="m-line m-gap">เรียน&nbsp;&nbsp;<F f="to" s={d.to} /></p>
       <div className="m-body">
         {body.map((parts, i) => (
@@ -114,8 +116,24 @@ export function MemoDocument({ d, onToggle, guide }: { d: MemoData; onToggle?: (
           </div>
         ))}
       </div>
+      <div className="m-finance">
+        <p>{MEMO_FINANCE_TITLE}</p>
+        <p className="m-check"><Box on={false} label="เอกสารถูกต้องตามระเบียบฯ" /> เอกสารถูกต้องตามระเบียบฯ</p>
+        <p className="m-check"><Box on={false} label="งบประมาณ" /> งบประมาณ&nbsp;&nbsp;<Box on={false} label="มี" /> มี&nbsp;&nbsp;<Box on={false} label="ไม่มี" /> ไม่มี</p>
+        <p className="m-check"><Box on={false} label="ส่งคืนแก้ไข" /> ส่งคืนแก้ไข เนื่องจาก {DOTS}{DOTS.slice(0, 24)}</p>
+        <p className="m-check"><Box on={false} label="เห็นควรอนุมัติ" /> เห็นควรอนุมัติ</p>
+      </div>
+      <div className="m-sigs m-sigs-fin">
+        {[0, 1].map((i) => (
+          <div key={i} className="m-sig">
+            <p>(ลงชื่อ)........................................................</p>
+            <p>({DOTS})</p>
+            <p>ตำแหน่ง {DOTS}</p>
+          </div>
+        ))}
+      </div>
       <div className="m-approve">
-        <p>อนุมัติ</p>
+        <p><b>อนุมัติ</b></p>
         <p className="m-gap2">(ลงชื่อ)........................................................</p>
         <p>({DOTS})</p>
         <p>ตำแหน่ง {DOTS}</p>

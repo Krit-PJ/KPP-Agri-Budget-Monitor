@@ -1684,11 +1684,19 @@ var KPP = (() => {
   var MEMO_FONT_PT = sizes(SARABUN_SCALE);
   var MEMO_WEB_FONT_PT = sizes(0.4 / (1253 / 2048));
   var MEMO_SUBJECT = "\u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A\u0E40\u0E2D\u0E01\u0E2A\u0E32\u0E23\u0E40\u0E1E\u0E37\u0E48\u0E2D\u0E02\u0E2D\u0E40\u0E1A\u0E34\u0E01\u0E40\u0E07\u0E34\u0E19\u0E23\u0E32\u0E0A\u0E01\u0E32\u0E23";
+  var MEMO_SUBJECT_BORROW = "\u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A\u0E40\u0E2D\u0E01\u0E2A\u0E32\u0E23\u0E40\u0E1E\u0E37\u0E48\u0E2D\u0E02\u0E2D\u0E22\u0E37\u0E21\u0E40\u0E07\u0E34\u0E19\u0E23\u0E32\u0E0A\u0E01\u0E32\u0E23";
+  function memoDefaultSubject(kind) {
+    return kind === "BORROW" ? MEMO_SUBJECT_BORROW : MEMO_SUBJECT;
+  }
+  function memoSubject(d) {
+    return d.subject.trim() || memoDefaultSubject(d.kind);
+  }
   var MEMO_DEFAULT_TO = "\u0E40\u0E01\u0E29\u0E15\u0E23\u0E08\u0E31\u0E07\u0E2B\u0E27\u0E31\u0E14\u0E01\u0E33\u0E41\u0E1E\u0E07\u0E40\u0E1E\u0E0A\u0E23";
   function memoRemaining(d) {
     return d.budgetSatang - d.previousSatang - d.requestSatang;
   }
   var money = (s) => `${formatMoneyPlain(s)} \u0E1A\u0E32\u0E17 (${bahtText2(s)})`;
+  var moneyOrDash = (s) => s === 0 ? "-  \u0E1A\u0E32\u0E17" : money(s);
   function fromUnit(s) {
     const t2 = s.trim();
     if (!t2) return "";
@@ -1700,13 +1708,14 @@ var KPP = (() => {
     const sp = P(" ");
     const join = (groups) => groups.filter((g) => g.length).flatMap((g, i) => i ? [sp, ...g] : g);
     const moneyParts = (s, f) => [P(money(s), f)];
+    const verb = d.kind === "BORROW" ? "\u0E02\u0E2D\u0E22\u0E37\u0E21\u0E40\u0E07\u0E34\u0E19" : "\u0E02\u0E2D\u0E40\u0E1A\u0E34\u0E01\u0E40\u0E07\u0E34\u0E19";
     const ref = join([
       d.refNo || k ? [P("\u0E15\u0E32\u0E21\u0E2B\u0E19\u0E31\u0E07\u0E2A\u0E37\u0E2D\u0E17\u0E35\u0E48 "), P(d.refNo.trim(), "refNo")] : [],
       d.refDate || k ? [P("\u0E25\u0E07\u0E27\u0E31\u0E19\u0E17\u0E35\u0E48 "), P(d.refDate ? formatThaiDateLong(d.refDate) : "", "refDate")] : [],
       d.refFrom || k ? [P("\u0E02\u0E2D\u0E07"), P(fromUnit(d.refFrom), "refFrom")] : []
     ]);
     const first = join([
-      ref.length ? [...ref, P(" \u0E44\u0E14\u0E49\u0E2A\u0E48\u0E07\u0E40\u0E2D\u0E01\u0E2A\u0E32\u0E23\u0E2B\u0E25\u0E31\u0E01\u0E10\u0E32\u0E19\u0E40\u0E1E\u0E37\u0E48\u0E2D\u0E02\u0E2D\u0E40\u0E1A\u0E34\u0E01\u0E40\u0E07\u0E34\u0E19"), P(d.expense.trim(), "expense")] : [P("\u0E02\u0E2D\u0E2A\u0E48\u0E07\u0E40\u0E2D\u0E01\u0E2A\u0E32\u0E23\u0E2B\u0E25\u0E31\u0E01\u0E10\u0E32\u0E19\u0E40\u0E1E\u0E37\u0E48\u0E2D\u0E02\u0E2D\u0E40\u0E1A\u0E34\u0E01\u0E40\u0E07\u0E34\u0E19"), P(d.expense.trim(), "expense")],
+      ref.length ? [...ref, P(` \u0E44\u0E14\u0E49\u0E2A\u0E48\u0E07\u0E40\u0E2D\u0E01\u0E2A\u0E32\u0E23\u0E2B\u0E25\u0E31\u0E01\u0E10\u0E32\u0E19\u0E40\u0E1E\u0E37\u0E48\u0E2D${verb}`), P(d.expense.trim(), "expense")] : [P(`\u0E02\u0E2D\u0E2A\u0E48\u0E07\u0E40\u0E2D\u0E01\u0E2A\u0E32\u0E23\u0E2B\u0E25\u0E31\u0E01\u0E10\u0E32\u0E19\u0E40\u0E1E\u0E37\u0E48\u0E2D${verb}`), P(d.expense.trim(), "expense")],
       d.projectName ? [P(d.projectName.startsWith("\u0E42\u0E04\u0E23\u0E07\u0E01\u0E32\u0E23") ? d.projectName : `\u0E42\u0E04\u0E23\u0E07\u0E01\u0E32\u0E23${d.projectName}`, "projectName")] : [],
       d.mainActivityName ? [P(d.mainActivityName.startsWith("\u0E01\u0E34\u0E08\u0E01\u0E23\u0E23\u0E21") ? d.mainActivityName : `\u0E01\u0E34\u0E08\u0E01\u0E23\u0E23\u0E21${d.mainActivityName}`, "mainActivityName")] : [],
       d.fund ? [P("("), P(d.fund, "fund"), P(")")] : [],
@@ -1717,8 +1726,8 @@ var KPP = (() => {
     if (d.subActivityName) lines.push([P("\u0E01\u0E34\u0E08\u0E01\u0E23\u0E23\u0E21\u0E22\u0E48\u0E2D\u0E22 "), P(d.subActivityName, "subActivityName")]);
     lines.push(
       [P("\u0E22\u0E2D\u0E14\u0E40\u0E07\u0E34\u0E19\u0E07\u0E1A\u0E1B\u0E23\u0E30\u0E21\u0E32\u0E13 "), ...moneyParts(d.budgetSatang, "budget")],
-      [P("\u0E02\u0E2D\u0E40\u0E1A\u0E34\u0E01\u0E40\u0E07\u0E34\u0E19/\u0E22\u0E37\u0E21\u0E40\u0E07\u0E34\u0E19\u0E23\u0E32\u0E0A\u0E01\u0E32\u0E23\u0E21\u0E32\u0E41\u0E25\u0E49\u0E27 \u0E40\u0E1B\u0E47\u0E19\u0E08\u0E33\u0E19\u0E27\u0E19\u0E40\u0E07\u0E34\u0E19 "), ...moneyParts(d.previousSatang, "previous")],
-      [P("\u0E02\u0E2D\u0E40\u0E1A\u0E34\u0E01\u0E40\u0E07\u0E34\u0E19\u0E23\u0E32\u0E0A\u0E01\u0E32\u0E23\u0E04\u0E23\u0E31\u0E49\u0E07\u0E19\u0E35\u0E49 \u0E40\u0E1B\u0E47\u0E19\u0E08\u0E33\u0E19\u0E27\u0E19\u0E40\u0E07\u0E34\u0E19 "), ...moneyParts(d.requestSatang, "request")],
+      [P("\u0E02\u0E2D\u0E40\u0E1A\u0E34\u0E01\u0E40\u0E07\u0E34\u0E19/\u0E22\u0E37\u0E21\u0E40\u0E07\u0E34\u0E19\u0E23\u0E32\u0E0A\u0E01\u0E32\u0E23\u0E21\u0E32\u0E41\u0E25\u0E49\u0E27 \u0E40\u0E1B\u0E47\u0E19\u0E08\u0E33\u0E19\u0E27\u0E19\u0E40\u0E07\u0E34\u0E19 "), P(moneyOrDash(d.previousSatang), "previous")],
+      [P(`${verb}\u0E23\u0E32\u0E0A\u0E01\u0E32\u0E23\u0E04\u0E23\u0E31\u0E49\u0E07\u0E19\u0E35\u0E49 \u0E40\u0E1B\u0E47\u0E19\u0E08\u0E33\u0E19\u0E27\u0E19\u0E40\u0E07\u0E34\u0E19 `), ...moneyParts(d.requestSatang, "request")],
       [P("\u0E07\u0E1A\u0E1B\u0E23\u0E30\u0E21\u0E32\u0E13\u0E04\u0E07\u0E40\u0E2B\u0E25\u0E37\u0E2D "), ...moneyParts(memoRemaining(d), "remaining")]
     );
     return lines;
@@ -1733,15 +1742,16 @@ var KPP = (() => {
   function memoOverrideStale(d) {
     if (!d.bodyOverride?.length) return false;
     const text = d.bodyOverride.join("\n");
-    return [d.budgetSatang, d.previousSatang, d.requestSatang, memoRemaining(d)].some((s) => !text.includes(formatMoneyPlain(s)));
+    return [d.budgetSatang, d.requestSatang, memoRemaining(d), ...d.previousSatang ? [d.previousSatang] : []].some((s) => !text.includes(formatMoneyPlain(s)));
   }
   function validateMemo(d) {
     const e = [];
     if (!d.docNumber.trim()) e.push("\u0E01\u0E23\u0E38\u0E13\u0E32\u0E01\u0E23\u0E2D\u0E01\u0E40\u0E25\u0E02\u0E17\u0E35\u0E48\u0E2B\u0E19\u0E31\u0E07\u0E2A\u0E37\u0E2D");
     if (!d.date) e.push("\u0E01\u0E23\u0E38\u0E13\u0E32\u0E40\u0E25\u0E37\u0E2D\u0E01\u0E27\u0E31\u0E19\u0E17\u0E35\u0E48");
-    if (!d.expense.trim()) e.push("\u0E01\u0E23\u0E38\u0E13\u0E32\u0E23\u0E30\u0E1A\u0E38\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E04\u0E48\u0E32\u0E43\u0E0A\u0E49\u0E08\u0E48\u0E32\u0E22\u0E17\u0E35\u0E48\u0E02\u0E2D\u0E40\u0E1A\u0E34\u0E01");
-    if (!(d.requestSatang > 0)) e.push("\u0E22\u0E2D\u0E14\u0E02\u0E2D\u0E40\u0E1A\u0E34\u0E01\u0E04\u0E23\u0E31\u0E49\u0E07\u0E19\u0E35\u0E49\u0E15\u0E49\u0E2D\u0E07\u0E21\u0E32\u0E01\u0E01\u0E27\u0E48\u0E32 0");
-    if (memoRemaining(d) < 0) e.push("\u0E22\u0E2D\u0E14\u0E02\u0E2D\u0E40\u0E1A\u0E34\u0E01\u0E40\u0E01\u0E34\u0E19\u0E07\u0E1A\u0E1B\u0E23\u0E30\u0E21\u0E32\u0E13\u0E04\u0E07\u0E40\u0E2B\u0E25\u0E37\u0E2D\u0E02\u0E2D\u0E07\u0E01\u0E34\u0E08\u0E01\u0E23\u0E23\u0E21");
+    if (!d.expense.trim()) e.push("\u0E01\u0E23\u0E38\u0E13\u0E32\u0E23\u0E30\u0E1A\u0E38\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E04\u0E48\u0E32\u0E43\u0E0A\u0E49\u0E08\u0E48\u0E32\u0E22\u0E17\u0E35\u0E48\u0E02\u0E2D\u0E40\u0E1A\u0E34\u0E01/\u0E02\u0E2D\u0E22\u0E37\u0E21");
+    if (memoSubject(d).length > 120) e.push("\u0E40\u0E23\u0E37\u0E48\u0E2D\u0E07\u0E22\u0E32\u0E27\u0E40\u0E01\u0E34\u0E19 120 \u0E15\u0E31\u0E27\u0E2D\u0E31\u0E01\u0E29\u0E23");
+    if (!(d.requestSatang > 0)) e.push("\u0E22\u0E2D\u0E14\u0E02\u0E2D\u0E40\u0E1A\u0E34\u0E01/\u0E02\u0E2D\u0E22\u0E37\u0E21\u0E04\u0E23\u0E31\u0E49\u0E07\u0E19\u0E35\u0E49\u0E15\u0E49\u0E2D\u0E07\u0E21\u0E32\u0E01\u0E01\u0E27\u0E48\u0E32 0");
+    if (memoRemaining(d) < 0) e.push("\u0E22\u0E2D\u0E14\u0E02\u0E2D\u0E40\u0E1A\u0E34\u0E01/\u0E02\u0E2D\u0E22\u0E37\u0E21\u0E40\u0E01\u0E34\u0E19\u0E07\u0E1A\u0E1B\u0E23\u0E30\u0E21\u0E32\u0E13\u0E04\u0E07\u0E40\u0E2B\u0E25\u0E37\u0E2D\u0E02\u0E2D\u0E07\u0E01\u0E34\u0E08\u0E01\u0E23\u0E23\u0E21");
     if (d.checks.ok && d.checks.returnFix) e.push("\u0E40\u0E25\u0E37\u0E2D\u0E01\u0E44\u0E14\u0E49\u0E2D\u0E22\u0E48\u0E32\u0E07\u0E43\u0E14\u0E2D\u0E22\u0E48\u0E32\u0E07\u0E2B\u0E19\u0E36\u0E48\u0E07: \u0E16\u0E39\u0E01\u0E15\u0E49\u0E2D\u0E07\u0E15\u0E32\u0E21\u0E04\u0E39\u0E48\u0E21\u0E37\u0E2D \u0E2B\u0E23\u0E37\u0E2D \u0E2A\u0E48\u0E07\u0E04\u0E37\u0E19\u0E41\u0E01\u0E49\u0E44\u0E02");
     if (d.checks.returnFix && !d.checks.returnReason.trim()) e.push("\u0E01\u0E23\u0E38\u0E13\u0E32\u0E23\u0E30\u0E1A\u0E38\u0E40\u0E2B\u0E15\u0E38\u0E1C\u0E25\u0E17\u0E35\u0E48\u0E2A\u0E48\u0E07\u0E04\u0E37\u0E19\u0E41\u0E01\u0E49\u0E44\u0E02");
     if (!d.signer.name.trim()) e.push("\u0E44\u0E21\u0E48\u0E1E\u0E1A\u0E0A\u0E37\u0E48\u0E2D\u0E1C\u0E39\u0E49\u0E25\u0E07\u0E19\u0E32\u0E21 \u2014 \u0E01\u0E23\u0E38\u0E13\u0E32\u0E01\u0E23\u0E2D\u0E01\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25\u0E02\u0E2D\u0E07\u0E09\u0E31\u0E19\u0E43\u0E2B\u0E49\u0E04\u0E23\u0E1A");
@@ -1761,6 +1771,17 @@ var KPP = (() => {
     if (!t2 || n.startsWith(t2)) return n;
     return `${t2}${n}`;
   }
+  var CHARS_PER_LINE = 84;
+  function memoDensity(d) {
+    const lines = (t2) => Math.max(1, Math.ceil(t2.length / CHARS_PER_LINE));
+    const bodyLines = memoBody(d).reduce((a, t2, i) => a + lines(i === 0 ? `${"x".repeat(14)}${t2}` : t2), 0);
+    const fixed = lines(`\u0E2A\u0E48\u0E27\u0E19\u0E23\u0E32\u0E0A\u0E01\u0E32\u0E23  ${d.orgLine}  \u0E42\u0E17\u0E23\u0E28\u0E31\u0E1E\u0E17\u0E4C ${d.fax}`) + lines(`\u0E40\u0E23\u0E37\u0E48\u0E2D\u0E07  ${memoSubject(d)}`) + 3 + 4 + 4 + (d.signer.line2 || d.head.line2 ? 1 : 0) + 5 + 3 + 4;
+    const total = fixed + bodyLines;
+    if (total <= 37) return { level: 0, line: 1.15, gap: 6, lines: total };
+    if (total <= 41) return { level: 1, line: 1.05, gap: 4, lines: total };
+    return { level: 2, line: 1, gap: 2, lines: total };
+  }
+  var MEMO_FINANCE_TITLE = "\u0E1D\u0E48\u0E32\u0E22\u0E1A\u0E23\u0E34\u0E2B\u0E32\u0E23\u0E17\u0E31\u0E48\u0E27\u0E44\u0E1B/\u0E07\u0E32\u0E19\u0E01\u0E32\u0E23\u0E40\u0E07\u0E34\u0E19 \u0E1A\u0E31\u0E0D\u0E0A\u0E35 \u0E41\u0E25\u0E30\u0E1E\u0E31\u0E2A\u0E14\u0E38";
 
   // ../../packages/domain/src/garuda.ts
   var GARUDA_JPEG_BASE64 = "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";
@@ -2849,7 +2870,12 @@ var KPP = (() => {
     const disbs = live(ctx.env.db.list("Disbursements")).filter((x) => pids.has(x.projectId));
     const shares = activityUnitsOf(ctx);
     const pao = provinceUnitId(listUnits(ctx));
-    const memoOf = new Map(live(ctx.env.db.list("Memos")).map((m) => [m.disbursementId, m.id]));
+    const memoOf = new Map(live(ctx.env.db.list("Memos")).map((m) => [m.disbursementId, m]));
+    const memoInfo = (m) => m ? {
+      memoId: m.id,
+      memoBorrow: /"kind":"BORROW"/.test(String(m.data)) || void 0,
+      memoPdf: m.pdfFileId && !String(m.pdfFileId).startsWith("mem-") ? `https://drive.google.com/file/d/${m.pdfFileId}/view` : void 0
+    } : {};
     const out = [];
     const emit = (p, a) => {
       const aid = a?.id ?? "";
@@ -2873,7 +2899,7 @@ var KPP = (() => {
         committed: bud.committed,
         hasAreas: unitShares.length > 0,
         units,
-        history: live_.map((x, i) => ({ id: x.id, no: i + 1, date: x.date, amountSatang: x.amountSatang, docNo: x.docNo, unitId: x.unitId || pao, status: x.status, hasFile: !!x.attachmentId, memoId: canEdit ? memoOf.get(x.id) : void 0 })),
+        history: live_.map((x, i) => ({ id: x.id, no: i + 1, date: x.date, amountSatang: x.amountSatang, docNo: x.docNo, unitId: x.unitId || pao, status: x.status, hasFile: !!x.attachmentId, ...canEdit ? memoInfo(memoOf.get(x.id)) : {} })),
         canEdit
       });
     };
@@ -3254,11 +3280,18 @@ var KPP = (() => {
     return next;
   }
   function voidDisbursement(ctx, b) {
+    return voidDisbursementCore(ctx, b, false);
+  }
+  function replaceMemoDisbursement(ctx, b) {
+    const r3 = voidDisbursementCore(ctx, b, true);
+    return { voided: r3.voided, replacement: r3.replacement };
+  }
+  function voidDisbursementCore(ctx, b, memoEdit) {
     const cur = findById(ctx, "Disbursements", String(b.id), "\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E40\u0E1A\u0E34\u0E01\u0E08\u0E48\u0E32\u0E22");
     const p = findById(ctx, "Projects", cur.projectId, "\u0E42\u0E04\u0E23\u0E07\u0E01\u0E32\u0E23");
     const u = requireWorkgroup(ctx, p.workgroupId);
     if (cur.status === "VOID") throw new AppError("VALIDATION_FAILED", "\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E19\u0E35\u0E49\u0E16\u0E39\u0E01\u0E22\u0E01\u0E40\u0E25\u0E34\u0E01\u0E41\u0E25\u0E49\u0E27");
-    if (cur.status !== "COMMITTED" && u.role !== "superadmin") {
+    if (cur.status !== "COMMITTED" && u.role !== "superadmin" && !(memoEdit && b.replacement)) {
       throw new AppError("FORBIDDEN_SCOPE", "\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E17\u0E35\u0E48\u0E2D\u0E19\u0E38\u0E21\u0E31\u0E15\u0E34/\u0E08\u0E48\u0E32\u0E22\u0E41\u0E25\u0E49\u0E27 \u0E22\u0E01\u0E40\u0E25\u0E34\u0E01\u0E44\u0E14\u0E49\u0E40\u0E09\u0E1E\u0E32\u0E30 Super Admin");
     }
     const reason = cleanText(b.reason, 300);
@@ -4835,9 +4868,11 @@ var KPP = (() => {
     const p = getProfile(ctx);
     return { name: withTitle(p.title, p.fullName), position: p.position };
   }
+  function memoDescription(d) {
+    return `\u0E1A\u0E31\u0E19\u0E17\u0E36\u0E01\u0E02\u0E49\u0E2D\u0E04\u0E27\u0E32\u0E21${d.kind === "BORROW" ? " (\u0E22\u0E37\u0E21\u0E40\u0E07\u0E34\u0E19\u0E23\u0E32\u0E0A\u0E01\u0E32\u0E23)" : ""}: ${d.expense}`.slice(0, 500);
+  }
   function autoFields(ctx, f) {
     return {
-      subject: MEMO_SUBJECT,
       projectName: f.project.name,
       mainActivityName: f.mainActivityName,
       subActivityName: f.activity.name,
@@ -4865,6 +4900,7 @@ var KPP = (() => {
       date: today(ctx),
       to: MEMO_DEFAULT_TO,
       subject: MEMO_SUBJECT,
+      kind: "DISBURSE",
       refNo: "",
       refDate: "",
       refFrom: unitRefName(ctx, unitId),
@@ -4917,7 +4953,8 @@ var KPP = (() => {
       docNumber: s(i.docNumber, 40),
       date: ISO.test(String(i.date)) ? String(i.date) : "",
       to: s(i.to, 120) || MEMO_DEFAULT_TO,
-      subject: MEMO_SUBJECT,
+      kind: i.kind === "BORROW" ? "BORROW" : "DISBURSE",
+      subject: s(i.subject, 120) || memoDefaultSubject(i.kind === "BORROW" ? "BORROW" : "DISBURSE"),
       refNo: s(i.refNo, 80),
       refDate: ISO.test(String(i.refDate)) ? String(i.refDate) : "",
       refFrom: s(i.refFrom, 120),
@@ -5060,7 +5097,7 @@ var KPP = (() => {
       amountSatang: d.requestSatang,
       date: d.date,
       docNo,
-      description: `\u0E1A\u0E31\u0E19\u0E17\u0E36\u0E01\u0E02\u0E49\u0E2D\u0E04\u0E27\u0E32\u0E21: ${d.expense}`.slice(0, 500),
+      description: memoDescription(d),
       idempotencyKey: key,
       source: "MEMO"
     });
@@ -5094,6 +5131,7 @@ var KPP = (() => {
   }
   function updateMemo(ctx, b) {
     const cur = findById(ctx, "Memos", String(b.id), "\u0E1A\u0E31\u0E19\u0E17\u0E36\u0E01\u0E02\u0E49\u0E2D\u0E04\u0E27\u0E32\u0E21");
+    requireWorkgroup(ctx, findById(ctx, "Projects", cur.projectId, "\u0E42\u0E04\u0E23\u0E07\u0E01\u0E32\u0E23").workgroupId);
     if (Number(b.version) !== Number(cur.version)) throw new AppError("VERSION_CONFLICT", "\u0E1A\u0E31\u0E19\u0E17\u0E36\u0E01\u0E19\u0E35\u0E49\u0E16\u0E39\u0E01\u0E41\u0E01\u0E49\u0E44\u0E02\u0E42\u0E14\u0E22\u0E1C\u0E39\u0E49\u0E2D\u0E37\u0E48\u0E19 \u2014 \u0E42\u0E2B\u0E25\u0E14\u0E43\u0E2B\u0E21\u0E48\u0E01\u0E48\u0E2D\u0E19\u0E41\u0E01\u0E49\u0E44\u0E02");
     let disb = findById(ctx, "Disbursements", cur.disbursementId, "\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E40\u0E1A\u0E34\u0E01\u0E08\u0E48\u0E32\u0E22");
     if (disb.status === "VOID") throw new AppError("VALIDATION_FAILED", "\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E40\u0E1A\u0E34\u0E01\u0E08\u0E48\u0E32\u0E22\u0E19\u0E35\u0E49\u0E16\u0E39\u0E01\u0E22\u0E01\u0E40\u0E25\u0E34\u0E01\u0E41\u0E25\u0E49\u0E27 \u0E41\u0E01\u0E49\u0E44\u0E02\u0E1A\u0E31\u0E19\u0E17\u0E36\u0E01\u0E44\u0E21\u0E48\u0E44\u0E14\u0E49");
@@ -5106,17 +5144,20 @@ var KPP = (() => {
     }
     const d = sanitize(ctx, b.data, f, ctx.user?.sub === cur.createdBy ? void 0 : oldSigner);
     const docNo = memoDocNo(d);
-    const moneyChanged = d.requestSatang !== Number(cur.amountSatang) || d.date !== cur.date || docNo !== cur.docNo;
+    const amountChanged = d.requestSatang !== Number(cur.amountSatang);
+    const reasonText = cleanText(b.reason, 300);
+    if (amountChanged && reasonText.length < 3) throw new AppError("VALIDATION_FAILED", "\u0E41\u0E01\u0E49\u0E22\u0E2D\u0E14\u0E40\u0E07\u0E34\u0E19 \u0E01\u0E23\u0E38\u0E13\u0E32\u0E23\u0E30\u0E1A\u0E38\u0E40\u0E2B\u0E15\u0E38\u0E1C\u0E25\u0E01\u0E32\u0E23\u0E41\u0E01\u0E49\u0E44\u0E02");
+    if (docNo !== cur.docNo) {
+      const dup = live(ctx.env.db.list("Memos")).find((m) => m.id !== cur.id && m.docNo === docNo && ctx.env.db.list("Disbursements").some((x) => x.id === m.disbursementId && x.status !== "VOID"));
+      if (dup) throw new AppError("VALIDATION_FAILED", `\u0E40\u0E25\u0E02\u0E17\u0E35\u0E48\u0E2B\u0E19\u0E31\u0E07\u0E2A\u0E37\u0E2D ${docNo} \u0E16\u0E39\u0E01\u0E43\u0E0A\u0E49\u0E41\u0E25\u0E49\u0E27`);
+    }
+    const moneyChanged = amountChanged || d.date !== cur.date || docNo !== cur.docNo || memoDescription(d) !== disb.description;
     if (moneyChanged) {
-      const u = requireRole(ctx, "admin", "minisuper", "superadmin");
-      if (u.role !== "superadmin") {
-        throw new AppError("FORBIDDEN_SCOPE", "\u0E40\u0E1B\u0E25\u0E35\u0E48\u0E22\u0E19\u0E22\u0E2D\u0E14\u0E40\u0E07\u0E34\u0E19 \u0E27\u0E31\u0E19\u0E17\u0E35\u0E48 \u0E2B\u0E23\u0E37\u0E2D\u0E40\u0E25\u0E02\u0E17\u0E35\u0E48\u0E2B\u0E19\u0E31\u0E07\u0E2A\u0E37\u0E2D \u0E44\u0E14\u0E49\u0E40\u0E09\u0E1E\u0E32\u0E30 Super Admin (\u0E23\u0E30\u0E1A\u0E1A\u0E08\u0E30\u0E22\u0E01\u0E40\u0E25\u0E34\u0E01\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E40\u0E14\u0E34\u0E21\u0E41\u0E25\u0E30\u0E1A\u0E31\u0E19\u0E17\u0E36\u0E01\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E43\u0E2B\u0E21\u0E48\u0E41\u0E17\u0E19)");
-      }
-      const reason = cleanText(b.reason, 300) || `\u0E41\u0E01\u0E49\u0E44\u0E02\u0E1A\u0E31\u0E19\u0E17\u0E36\u0E01\u0E02\u0E49\u0E2D\u0E04\u0E27\u0E32\u0E21 ${cur.docNo}`;
-      const r3 = voidDisbursement(ctx, {
+      const reason = reasonText || `\u0E41\u0E01\u0E49\u0E44\u0E02\u0E1A\u0E31\u0E19\u0E17\u0E36\u0E01\u0E02\u0E49\u0E2D\u0E04\u0E27\u0E32\u0E21 ${cur.docNo}`;
+      const r3 = replaceMemoDisbursement(ctx, {
         id: disb.id,
         reason,
-        replacement: { amountSatang: d.requestSatang, date: d.date, docNo, description: disb.description, status: "APPROVED" }
+        replacement: { amountSatang: d.requestSatang, date: d.date, docNo, description: memoDescription(d), status: disb.status === "PAID" ? "PAID" : "APPROVED" }
       });
       disb = r3.replacement;
     }
@@ -5136,7 +5177,7 @@ var KPP = (() => {
       updatedBy: ctx.user?.sub ?? ""
     };
     ctx.env.db.update("Memos", cur.id, next);
-    audit(ctx, "memo.update", "Memo", cur.id, { projectId: cur.projectId, before: { docNo: cur.docNo, amount: cur.amountSatang, revision: cur.revision }, after: { docNo, amount: d.requestSatang, revision: next.revision } });
+    audit(ctx, "memo.update", "Memo", cur.id, { projectId: cur.projectId, reason: reasonText || void 0, before: { docNo: cur.docNo, date: cur.date, amount: cur.amountSatang, revision: cur.revision }, after: { docNo, date: d.date, amount: d.requestSatang, revision: next.revision, kind: d.kind } });
     return toRecord(ctx, render(ctx, next, d, f.project));
   }
   function rerenderMemo(ctx, b) {
@@ -5371,6 +5412,7 @@ var KPP = (() => {
   var INDENT = 2.5 * CM;
   var LINE = 1.15;
   var SECTION_GAP = 6;
+  var RULE = "-".repeat(118);
   var DOTS = "................................................";
   function style(p, align, before = 0) {
     p.setAlignment(align).setSpacingBefore(before).setSpacingAfter(0).setLineSpacing(LINE).setIndentStart(0).setIndentEnd(0).setIndentFirstLine(0);
@@ -5398,6 +5440,10 @@ var KPP = (() => {
   }
   function buildMemoDoc(name, d) {
     const H = DocumentApp.HorizontalAlignment;
+    const dens = memoDensity(d);
+    LINE = dens.line;
+    SECTION_GAP = dens.gap;
+    const G = SECTION_GAP / 6;
     const tx = (s) => protectGroups(memoText(d, s));
     const bodyAlign = d.align === "justify" ? H.JUSTIFY : H.LEFT;
     const doc = DocumentApp.create(name);
@@ -5405,7 +5451,7 @@ var KPP = (() => {
     body.setPageWidth(595.28).setPageHeight(841.89).setMarginLeft(3 * CM).setMarginRight(2 * CM).setMarginTop(1.5 * CM).setMarginBottom(1.5 * CM);
     const contentW = 595.28 - 5 * CM;
     const title = style(body.getChild(0).asParagraph(), H.CENTER);
-    title.setSpacingBefore(12).setSpacingAfter(14);
+    title.setSpacingBefore(12 * G).setSpacingAfter(10 + 4 * G);
     const img = title.addPositionedImage(Utilities.newBlob(Utilities.base64Decode(GARUDA_JPEG_BASE64), "image/jpeg", "garuda.jpg"));
     img.setWidth(Math.round(1.5 * CM)).setHeight(Math.round(1.5 * CM)).setLeftOffset(0).setTopOffset(0).setLayout(DocumentApp.PositionedLayout.ABOVE_TEXT);
     run(title, "\u0E1A\u0E31\u0E19\u0E17\u0E36\u0E01\u0E02\u0E49\u0E2D\u0E04\u0E27\u0E32\u0E21", MEMO_FONT_PT.title, true);
@@ -5421,7 +5467,9 @@ var KPP = (() => {
     run(dt, `  ${tx(formatThaiDateLong(d.date))}`, BODY);
     const subj = style(body.appendParagraph(""), H.LEFT);
     run(subj, "\u0E40\u0E23\u0E37\u0E48\u0E2D\u0E07", LABEL, true);
-    run(subj, `  ${tx(d.subject)}`, BODY);
+    run(subj, `  ${tx(memoSubject(d))}`, BODY);
+    const rule = style(body.appendParagraph(""), H.LEFT);
+    run(rule, RULE, BODY);
     const to = style(body.appendParagraph(""), H.LEFT, SECTION_GAP);
     run(to, "\u0E40\u0E23\u0E35\u0E22\u0E19", BODY);
     run(to, `  ${tx(d.to)}`, BODY);
@@ -5444,7 +5492,7 @@ var KPP = (() => {
       p.setIndentStart(INDENT + 0.5 * CM).setIndentFirstLine(INDENT + 0.5 * CM);
       run(p, l, BODY);
     }
-    body.appendParagraph("").setSpacingBefore(0).setSpacingAfter(0);
+    style(body.appendParagraph(""), H.LEFT).setLineSpacing(G < 1 ? 0.6 : 1);
     const sig = layoutTable(body, 2, [contentW / 2, contentW / 2]);
     const people = [d.signer, d.head];
     people.forEach((person, i) => {
@@ -5457,10 +5505,28 @@ var KPP = (() => {
       ].filter(Boolean);
       rows.forEach((r3, j) => run(cellPara(c, j === 0, H.CENTER), r3, BODY));
     });
-    const ap = style(body.appendParagraph(""), H.CENTER, 18);
-    run(ap, "\u0E2D\u0E19\u0E38\u0E21\u0E31\u0E15\u0E34", BODY);
+    const fin = style(body.appendParagraph(""), H.LEFT, 10 + 4 * G);
+    run(fin, MEMO_FINANCE_TITLE, BODY);
+    for (const l of [
+      "\u2610  \u0E40\u0E2D\u0E01\u0E2A\u0E32\u0E23\u0E16\u0E39\u0E01\u0E15\u0E49\u0E2D\u0E07\u0E15\u0E32\u0E21\u0E23\u0E30\u0E40\u0E1A\u0E35\u0E22\u0E1A\u0E2F",
+      "\u2610  \u0E07\u0E1A\u0E1B\u0E23\u0E30\u0E21\u0E32\u0E13   \u2610 \u0E21\u0E35   \u2610 \u0E44\u0E21\u0E48\u0E21\u0E35",
+      `\u2610  \u0E2A\u0E48\u0E07\u0E04\u0E37\u0E19\u0E41\u0E01\u0E49\u0E44\u0E02 \u0E40\u0E19\u0E37\u0E48\u0E2D\u0E07\u0E08\u0E32\u0E01 ${DOTS}${DOTS.slice(0, 24)}`,
+      "\u2610  \u0E40\u0E2B\u0E47\u0E19\u0E04\u0E27\u0E23\u0E2D\u0E19\u0E38\u0E21\u0E31\u0E15\u0E34"
+    ]) {
+      const p = style(body.appendParagraph(""), H.LEFT);
+      p.setIndentStart(INDENT + 0.5 * CM).setIndentFirstLine(INDENT + 0.5 * CM);
+      run(p, l, BODY);
+    }
+    style(body.appendParagraph(""), H.LEFT).setLineSpacing(G < 1 ? 0.6 : 1);
+    const fsig = layoutTable(body, 2, [contentW / 2, contentW / 2]);
+    for (let i = 0; i < 2; i++) {
+      const c = fsig.getRow(0).getCell(i);
+      ["(\u0E25\u0E07\u0E0A\u0E37\u0E48\u0E2D)........................................................", `(${DOTS})`, `\u0E15\u0E33\u0E41\u0E2B\u0E19\u0E48\u0E07 ${DOTS}`].forEach((r3, j) => run(cellPara(c, j === 0, H.CENTER), r3, BODY));
+    }
+    const ap = style(body.appendParagraph(""), H.CENTER, 8 + 6 * G);
+    run(ap, "\u0E2D\u0E19\u0E38\u0E21\u0E31\u0E15\u0E34", BODY, true);
     for (const r3 of ["(\u0E25\u0E07\u0E0A\u0E37\u0E48\u0E2D)........................................................", `(${DOTS})`, `\u0E15\u0E33\u0E41\u0E2B\u0E19\u0E48\u0E07 ${DOTS}`]) {
-      run(style(body.appendParagraph(""), H.CENTER, r3.startsWith("(\u0E25\u0E07\u0E0A\u0E37\u0E48\u0E2D)") ? 14 : 0), r3, BODY);
+      run(style(body.appendParagraph(""), H.CENTER, r3.startsWith("(\u0E25\u0E07\u0E0A\u0E37\u0E48\u0E2D)") ? 6 + 6 * G : 0), r3, BODY);
     }
     return doc;
   }

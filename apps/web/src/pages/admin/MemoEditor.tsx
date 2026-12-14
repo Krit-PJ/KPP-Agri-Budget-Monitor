@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import {
-  areaName, bahtText, formatMoneyPlain, formatThaiDate, formatThaiDateLong, memoDocNo, memoOverrideStale, memoParagraphs, memoRemaining,
+  areaName, bahtText, formatMoneyPlain, formatThaiDate, formatThaiDateLong, MEMO_KIND_LABEL, memoDefaultSubject, memoDocNo, withMemoKind, memoOverrideStale, memoParagraphs, memoRemaining,
   todayBangkok, validateMemo, type EntryActivity, type MemoContext, type MemoData, type MemoField, type MemoRecord, type SessionUser,
 } from '@kpp/domain';
 import { ApiError, call, newKey } from '../../api/client';
@@ -32,7 +32,7 @@ export function MemoEditor({ e, user, existing, onSaved, onClose }: {
 
 type CheckKey = 'ok' | 'returnFix' | 'forward';
 
-function Editor({ ctx, e, user, existing, onSaved, onClose }: {
+function Editor({ ctx, e, user: _user, existing, onSaved, onClose }: {
   ctx: MemoContext; e: EntryActivity; user: SessionUser; existing?: MemoRecord; onSaved: (m: MemoRecord) => void; onClose: () => void;
 }) {
   const l = useLookups();
@@ -55,7 +55,6 @@ function Editor({ ctx, e, user, existing, onSaved, onClose }: {
   const [key] = useState(() => newKey('memo'));
   const setAmt = (v: string) => { setDirty(true); setAmtRaw(v); };
   const { busy, error, run, setError } = useSubmit();
-  const isSuper = user.role === 'superadmin';
   const saveHead = () => void run(async () => {
     await call('memos.saveHead', { projectId: e.projectId, head: d.head, fax: d.fax });
     toast('บันทึกผู้ลงนาม (หัวหน้ากลุ่ม/ผู้รักษาการ) และโทรศัพท์เป็นค่าประจำกลุ่มแล้ว');
@@ -67,7 +66,11 @@ function Editor({ ctx, e, user, existing, onSaved, onClose }: {
   const unit = e.units.find((u) => u.unitId === unitId);
   const unitLeft = unit ? unit.budget - unit.used + (existing && existing.unitId === unitId ? existing.amountSatang : 0) : 0;
   const stale = memoOverrideStale(data);
-  const lockedMoney = !!existing && !isSuper;
+  // ADR-012: เจ้าหน้าที่ของกลุ่มแก้ได้ทุกช่อง (ยอดเงินเปลี่ยนต้องระบุเหตุผล)
+  const lockedMoney = false;
+  const amountChanged = !!existing && existing.amountSatang !== satang;
+  const kind = d.kind ?? 'DISBURSE';
+  const verb = kind === 'BORROW' ? 'ขอยืม' : 'ขอเบิก';
   const setDirtyD: typeof setD = (u) => { setDirty(true); setD(u); };
   const set = <K extends keyof MemoData>(k: K, v: MemoData[K]) => { setDirty(true); setD((c) => ({ ...c, [k]: v })); };
   const close = () => { if (!dirty || window.confirm('ปิดโดยไม่บันทึก? ข้อมูลที่กรอกจะหายไป')) onClose(); };
@@ -175,12 +178,23 @@ function Editor({ ctx, e, user, existing, onSaved, onClose }: {
           <p className="notice notice-warn">กลุ่มงานยังไม่ได้ตั้งค่าหัวบันทึก (ส่วนหน้าเลขที่/หัวหน้ากลุ่ม) — กรอกในช่องสีฟ้าด้านล่างได้ หรือ <Link to="/admin/profile">ดูการตั้งค่ากลุ่ม</Link></p>
         )}
         {existing && (
-          <p className="notice">แก้ไขบันทึกเลขที่ <b>{existing.docNo}</b> (ฉบับที่ {existing.revision}) — บันทึกแล้วจะได้ฉบับที่ {existing.revision + 1}{lockedMoney && ' · ยอดเงิน วันที่ และเลขที่ แก้ได้เฉพาะ Super Admin'}</p>
+          <p className="notice">แก้ไขบันทึกเลขที่ <b>{existing.docNo}</b> (ฉบับที่ {existing.revision}) — บันทึกแล้วจะได้ฉบับที่ {existing.revision + 1}{' · แก้ได้ทุกช่อง หากแก้ยอดเงินต้องระบุเหตุผล และฉบับเดิมยังเก็บไว้ใน Drive'}</p>
         )}
 
         <fieldset>
           <legend><b className="step">1</b> หัวบันทึก</legend>
+          <div className="kind-pick">
+            <span id={`${ids}-kind`} className="kind-l">ประเภท</span>
+            <div className="segmented" role="group" aria-labelledby={`${ids}-kind`}>
+              {(['DISBURSE', 'BORROW'] as const).map((k) => (
+                <button key={k} type="button" aria-pressed={kind === k} onClick={() => setDirtyD((c) => withMemoKind(c, k))}>{MEMO_KIND_LABEL[k]}เงินราชการ</button>
+              ))}
+            </div>
+          </div>
           <div className="form-grid">
+            {field('เรื่อง', (
+              <input value={d.subject} onChange={(ev) => set('subject', ev.target.value)} maxLength={120} placeholder={memoDefaultSubject(kind)} />
+            ), 'auto', { wide: true, f: 'subject', hint: 'เปลี่ยนตามประเภทให้อัตโนมัติ และพิมพ์แก้เองได้' })}
             {field('ส่วนราชการ', <input value={d.orgLine} onChange={(ev) => set('orgLine', ev.target.value)} />, 'auto', { wide: true, f: 'orgLine' })}
             {field('โทรศัพท์', <input value={d.fax} onChange={(ev) => set('fax', ev.target.value)} />, 'auto', { f: 'fax' })}
             {field('เรียน', <input value={d.to} onChange={(ev) => set('to', ev.target.value)} />, 'auto', { f: 'to' })}
@@ -216,7 +230,7 @@ function Editor({ ctx, e, user, existing, onSaved, onClose }: {
                 <datalist id={`${ids}-units`}>{ctx.units.map((u) => <option key={u.id} value={u.name} />)}</datalist>
               </>
             ), 'staff', { f: 'refFrom' })}
-            {field('ขอเบิกเงินค่า', (
+            {field(`${verb}เงินค่า`, (
               <>
                 <input value={d.expense} onChange={(ev) => set('expense', ev.target.value)} list={`${ids}-exp`} placeholder="พิมพ์หรือเลือก เช่น ค่าจัดซื้อวัสดุสนับสนุน" required />
                 <datalist id={`${ids}-exp`}>{ctx.expenseSuggestions.map((x) => <option key={x} value={x} />)}</datalist>
@@ -252,8 +266,8 @@ function Editor({ ctx, e, user, existing, onSaved, onClose }: {
           <legend><b className="step">4</b> ยอดเงิน <small className="muted">(เชื่อมกับงบของกิจกรรม)</small></legend>
           <div className="money-grid">
             {field('ยอดเงินงบประมาณ', <div className="auto-v num">{formatMoneyPlain(d.budgetSatang)} บาท <small>({bahtText(d.budgetSatang)})</small></div>, 'auto')}
-            {field('ขอเบิก/ยืมมาแล้ว', <div className="auto-v num">{formatMoneyPlain(d.previousSatang)} บาท <small>({bahtText(d.previousSatang)})</small></div>, 'auto')}
-            {field('ขอเบิกครั้งนี้ (บาท)', (
+            {field('ขอเบิก/ยืมมาแล้ว', <div className="auto-v num">{d.previousSatang ? <>{formatMoneyPlain(d.previousSatang)} บาท <small>({bahtText(d.previousSatang)})</small></> : '-  บาท'}</div>, 'auto')}
+            {field(`${verb}ครั้งนี้ (บาท)`, (
               <input className="big num" inputMode="decimal" value={amt} onChange={(ev) => setAmt(ev.target.value)} placeholder="เช่น 4,000" required readOnly={lockedMoney} aria-describedby={`${ids}-amt`} />
             ), 'staff', { req: true, f: 'request' })}
             {field('งบประมาณคงเหลือ', <div className={`auto-v num ${remaining < 0 ? 'neg' : ''}`}>{formatMoneyPlain(remaining)} บาท <small>({bahtText(remaining)})</small></div>, 'auto')}
@@ -349,17 +363,19 @@ function Editor({ ctx, e, user, existing, onSaved, onClose }: {
         <dl className="confirm-dl">
           <dt>ที่</dt><dd>{memoDocNo(data)}</dd>
           <dt>วันที่</dt><dd>{formatThaiDateLong(data.date)}</dd>
-          <dt>ขอเบิกครั้งนี้</dt><dd className="num"><b>{formatMoneyPlain(satang)}</b> บาท ({bahtText(satang)})</dd>
-          <dt>คงเหลือหลังเบิก</dt><dd className="num">{formatMoneyPlain(remaining)} บาท</dd>
+          <dt>ประเภท</dt><dd>{MEMO_KIND_LABEL[kind]}เงินราชการ</dd>
+          <dt>{verb}ครั้งนี้</dt><dd className="num"><b>{formatMoneyPlain(satang)}</b> บาท ({bahtText(satang)})</dd>
+          {amountChanged && <><dt>ยอดเดิม</dt><dd className="num">{formatMoneyPlain(existing!.amountSatang)} บาท</dd></>}
+          <dt>คงเหลือหลังครั้งนี้</dt><dd className="num">{formatMoneyPlain(remaining)} บาท</dd>
           <dt>ผลการตรวจสอบ</dt><dd>{[data.checks.ok && 'ถูกต้องตามคู่มือ', data.checks.returnFix && `ส่งคืนแก้ไข (${data.checks.returnReason})`, data.checks.forward && 'ส่งฝ่ายบริหารทั่วไป'].filter(Boolean).join(' · ') || 'ยังไม่ได้เลือก'}</dd>
         </dl>
         <p className="small">เมื่อกด <b>ยืนยันและบันทึก</b> ระบบจะนับเป็นเบิกจ่ายแล้วทันที วันที่ {formatThaiDate(data.date)} และเก็บ Google Doc + PDF ไว้ใน Google Drive ของโครงการ</p>
-        {existing && isSuper && (existing.amountSatang !== satang || existing.date !== data.date || existing.docNo !== memoDocNo(data)) && (
-          <label className="field"><span>เหตุผลที่แก้ยอดเงิน/วันที่/เลขที่</span><input value={reason} onChange={(ev) => setReason(ev.target.value)} placeholder="ระบบจะยกเลิกรายการเดิมและบันทึกรายการใหม่แทน" /></label>
+        {existing && (amountChanged || existing.date !== data.date || existing.docNo !== memoDocNo(data)) && (
+          <label className="field"><span className={amountChanged ? 'req' : ''}>เหตุผลการแก้ไข{amountChanged ? ' (จำเป็นเมื่อแก้ยอดเงิน)' : ''}</span><input value={reason} onChange={(ev) => setReason(ev.target.value)} placeholder="เช่น แก้ยอดตามใบเสร็จจริง, แก้เลขที่หนังสือผิด" /></label>
         )}
         {error && <ErrorBox error={error} />}
         <div className="row-gap">
-          <button type="button" className="btn btn-lg" onClick={save} disabled={busy}>{busy ? 'กำลังบันทึกและสร้างไฟล์…' : 'ยืนยันและบันทึก'}</button>
+          <button type="button" className="btn btn-lg" onClick={save} disabled={busy || (amountChanged && reason.trim().length < 3)}>{busy ? 'กำลังบันทึกและสร้างไฟล์…' : 'ยืนยันและบันทึก'}</button>
           <button type="button" className="btn btn-ghost" onClick={() => setConfirm(false)}>กลับไปแก้ไข</button>
         </div>
       </Sheet>

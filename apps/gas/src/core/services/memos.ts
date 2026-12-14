@@ -5,13 +5,13 @@
  * - ระบบไม่ออกเลขหนังสือ: เจ้าหน้าที่กรอกเลขเอง ต่อท้าย prefix ของกลุ่ม
  */
 import {
-  AppError, MEMO_DEFAULT_TO, matchBudgetCodes, type BudgetCodeEntry, type BudgetCodeMatch, MEMO_SUBJECT, areaName, cleanText, computeBudget, memoDocNo, memoOverrideStale, validateMemo, withTitle,
+  AppError, MEMO_DEFAULT_TO, matchBudgetCodes, type BudgetCodeEntry, type BudgetCodeMatch, MEMO_SUBJECT, areaName, cleanText, computeBudget, memoDocNo, memoDefaultSubject, memoOverrideStale, validateMemo, withTitle,
   type Activity, type Allocation, type Disbursement, type FundingSource, type Memo, type MemoContext, type MemoData,
   type MemoRecord, type MyProfile, type PlanItem, type Project, type User, type Workgroup, type WorkgroupMemoSettings,
 } from '@kpp/domain';
 import { canAccessWorkgroup, requireRole, requireWorkgroup } from '../auth';
 import { audit, findById, findByIdempotency, live, newMeta, nowIso, type Ctx } from '../context';
-import { createDisbursement, today, voidDisbursement } from './projects';
+import { createDisbursement, replaceMemoDisbursement, today } from './projects';
 import { listUnits, provinceUnitId } from './units';
 import { safeFileName } from './files';
 
@@ -150,10 +150,14 @@ function signerOf(ctx: Ctx): MemoData['signer'] {
   return { name: withTitle(p.title, p.fullName), position: p.position };
 }
 
+/** คำอธิบายรายการเบิกจ่ายจากบันทึกข้อความ (ยืม มีคำกำกับ) */
+function memoDescription(d: MemoData): string {
+  return `บันทึกข้อความ${d.kind === 'BORROW' ? ' (ยืมเงินราชการ)' : ''}: ${d.expense}`.slice(0, 500);
+}
+
 /** ฟิลด์ที่ระบบเติมเอง (ทับค่าที่หน้าเว็บส่งมาเสมอ) */
 function autoFields(ctx: Ctx, f: Facts): Partial<MemoData> {
   return {
-    subject: MEMO_SUBJECT,
     projectName: f.project.name,
     mainActivityName: f.mainActivityName,
     subActivityName: f.activity.name,
@@ -177,7 +181,7 @@ export function memoContext(ctx: Ctx, b: { projectId: string; activityId: string
   const unitId = b.unitId || provinceUnitId(units);
   const draft: MemoData = {
     orgLine: g?.memoOrg || `${g?.name ?? ''} สำนักงานเกษตรจังหวัดกำแพงเพชร`.trim(),
-    fax: g?.memoFax ?? '', docPrefix: g?.memoPrefix ?? '', docNumber: '', date: today(ctx), to: MEMO_DEFAULT_TO, subject: MEMO_SUBJECT,
+    fax: g?.memoFax ?? '', docPrefix: g?.memoPrefix ?? '', docNumber: '', date: today(ctx), to: MEMO_DEFAULT_TO, subject: MEMO_SUBJECT, kind: 'DISBURSE',
     refNo: '', refDate: '', refFrom: unitRefName(ctx, unitId), expense: '',
     projectName: '', mainActivityName: '', fund: '', budgetCode: f.codes.budgetCode, mainActivityCode: f.codes.mainActivityCode,
     subActivityName: '', budgetSatang: 0, previousSatang: 0, requestSatang: 0,
@@ -213,7 +217,8 @@ function sanitize(ctx: Ctx, input: MemoData, f: Facts, keepSigner?: MemoData['si
   const body = Array.isArray(i.bodyOverride) ? i.bodyOverride.map((x) => s(x, 2000)).filter(Boolean).slice(0, 20) : [];
   const d: MemoData = {
     orgLine: s(i.orgLine, 200), fax: s(i.fax, 40), docPrefix: s(i.docPrefix, 40), docNumber: s(i.docNumber, 40),
-    date: ISO.test(String(i.date)) ? String(i.date) : '', to: s(i.to, 120) || MEMO_DEFAULT_TO, subject: MEMO_SUBJECT,
+    date: ISO.test(String(i.date)) ? String(i.date) : '', to: s(i.to, 120) || MEMO_DEFAULT_TO,
+    kind: i.kind === 'BORROW' ? 'BORROW' : 'DISBURSE', subject: s(i.subject, 120) || memoDefaultSubject(i.kind === 'BORROW' ? 'BORROW' : 'DISBURSE'),
     refNo: s(i.refNo, 80), refDate: ISO.test(String(i.refDate)) ? String(i.refDate) : '', refFrom: s(i.refFrom, 120),
     expense: s(i.expense, 200), projectName: '', mainActivityName: '', fund: '',
     budgetCode: f.codes.budgetCode || code(i.budgetCode), mainActivityCode: f.codes.mainActivityCode || code(i.mainActivityCode),
@@ -333,7 +338,7 @@ export function createMemo(ctx: Ctx, b: { projectId: string; activityId: string;
   if (dup) throw new AppError('VALIDATION_FAILED', `เลขที่หนังสือ ${docNo} ถูกใช้แล้ว`);
   const disb = createDisbursement(ctx, {
     projectId: f.project.id, activityId: f.activity.id, unitId: b.unitId || undefined, status: 'APPROVED', amountSatang: d.requestSatang,
-    date: d.date, docNo, description: `บันทึกข้อความ: ${d.expense}`.slice(0, 500), idempotencyKey: key, source: 'MEMO',
+    date: d.date, docNo, description: memoDescription(d), idempotencyKey: key, source: 'MEMO',
   });
   rememberCodes(ctx, f.activity, d);
   rememberHead(ctx, f.project.workgroupId, d);
@@ -355,6 +360,7 @@ export function getMemo(ctx: Ctx, b: { id: string }): MemoRecord {
 
 export function updateMemo(ctx: Ctx, b: { id: string; version: number; data: MemoData; reason?: string }): MemoRecord {
   const cur = findById<Memo>(ctx, 'Memos', String(b.id), 'บันทึกข้อความ');
+  requireWorkgroup(ctx, findById<Project>(ctx, 'Projects', cur.projectId, 'โครงการ').workgroupId);
   if (Number(b.version) !== Number(cur.version)) throw new AppError('VERSION_CONFLICT', 'บันทึกนี้ถูกแก้ไขโดยผู้อื่น — โหลดใหม่ก่อนแก้ไข');
   let disb = findById<Disbursement>(ctx, 'Disbursements', cur.disbursementId, 'รายการเบิกจ่าย');
   if (disb.status === 'VOID') throw new AppError('VALIDATION_FAILED', 'รายการเบิกจ่ายนี้ถูกยกเลิกแล้ว แก้ไขบันทึกไม่ได้');
@@ -364,17 +370,21 @@ export function updateMemo(ctx: Ctx, b: { id: string; version: number; data: Mem
   try { oldSigner = (JSON.parse(cur.data) as MemoData).signer; } catch { oldSigner = undefined; }
   const d = sanitize(ctx, b.data, f, ctx.user?.sub === cur.createdBy ? undefined : oldSigner);
   const docNo = memoDocNo(d);
-  const moneyChanged = d.requestSatang !== Number(cur.amountSatang) || d.date !== cur.date || docNo !== cur.docNo;
+  // ADR-012: เจ้าหน้าที่ของกลุ่มแก้ได้ทุกช่อง — ถ้ายอดเงินเปลี่ยนต้องระบุเหตุผล; ยอด/วันที่/เลขที่เปลี่ยน = ยกเลิกรายการเดิมแล้วบันทึกรายการแทนที่ทันที
+  const amountChanged = d.requestSatang !== Number(cur.amountSatang);
+  const reasonText = cleanText(b.reason, 300);
+  if (amountChanged && reasonText.length < 3) throw new AppError('VALIDATION_FAILED', 'แก้ยอดเงิน กรุณาระบุเหตุผลการแก้ไข');
+  if (docNo !== cur.docNo) {
+    const dup = live(ctx.env.db.list<Memo>('Memos')).find((m) => m.id !== cur.id && m.docNo === docNo && ctx.env.db.list<Disbursement>('Disbursements').some((x) => x.id === m.disbursementId && x.status !== 'VOID'));
+    if (dup) throw new AppError('VALIDATION_FAILED', `เลขที่หนังสือ ${docNo} ถูกใช้แล้ว`);
+  }
+  const moneyChanged = amountChanged || d.date !== cur.date || docNo !== cur.docNo || memoDescription(d) !== disb.description;
   if (moneyChanged) {
-    const u = requireRole(ctx, 'admin', 'minisuper', 'superadmin');
-    if (u.role !== 'superadmin') {
-      throw new AppError('FORBIDDEN_SCOPE', 'เปลี่ยนยอดเงิน วันที่ หรือเลขที่หนังสือ ได้เฉพาะ Super Admin (ระบบจะยกเลิกรายการเดิมและบันทึกรายการใหม่แทน)');
-    }
-    const reason = cleanText(b.reason, 300) || `แก้ไขบันทึกข้อความ ${cur.docNo}`;
-    const r = voidDisbursement(ctx, {
-      id: disb.id, reason, replacement: { amountSatang: d.requestSatang, date: d.date, docNo, description: disb.description, status: 'APPROVED' },
+    const reason = reasonText || `แก้ไขบันทึกข้อความ ${cur.docNo}`;
+    const r = replaceMemoDisbursement(ctx, {
+      id: disb.id, reason, replacement: { amountSatang: d.requestSatang, date: d.date, docNo, description: memoDescription(d), status: disb.status === 'PAID' ? 'PAID' : 'APPROVED' },
     });
-    disb = r.replacement!;
+    disb = r.replacement;
   }
   rememberCodes(ctx, f.activity, d);
   rememberHead(ctx, f.project.workgroupId, d);
@@ -383,7 +393,7 @@ export function updateMemo(ctx: Ctx, b: { id: string; version: number; data: Mem
     revision: (Number(cur.revision) || 1) + 1, renderStatus: 'PENDING', version: Number(cur.version) + 1, updatedAt: nowIso(ctx), updatedBy: ctx.user?.sub ?? '',
   };
   ctx.env.db.update('Memos', cur.id, next);
-  audit(ctx, 'memo.update', 'Memo', cur.id, { projectId: cur.projectId, before: { docNo: cur.docNo, amount: cur.amountSatang, revision: cur.revision }, after: { docNo, amount: d.requestSatang, revision: next.revision } });
+  audit(ctx, 'memo.update', 'Memo', cur.id, { projectId: cur.projectId, reason: reasonText || undefined, before: { docNo: cur.docNo, date: cur.date, amount: cur.amountSatang, revision: cur.revision }, after: { docNo, date: d.date, amount: d.requestSatang, revision: next.revision, kind: d.kind } });
   return toRecord(ctx, render(ctx, next, d, f.project));
 }
 

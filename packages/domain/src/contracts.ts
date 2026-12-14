@@ -59,7 +59,7 @@ export interface EntryActivity {
   /** กำหนดพื้นที่ดำเนินการ (แบ่งงบรายอำเภอ) แล้วหรือยัง — ยังไม่กำหนด = เลือกได้เฉพาะระดับจังหวัด */
   hasAreas: boolean;
   units: Array<{ unitId: string; budget: Satang; used: Satang }>;
-  history: Array<{ id: string; no: number; date: string; amountSatang: Satang; docNo: string; unitId: string; status: string; hasFile: boolean; memoId?: string }>;
+  history: Array<{ id: string; no: number; date: string; amountSatang: Satang; docNo: string; unitId: string; status: string; hasFile: boolean; memoId?: string; memoBorrow?: boolean; memoPdf?: string }>;
   /** ผู้ใช้บันทึก/แก้ไขได้ (กลุ่มงานในสิทธิ์) — false = ดูอย่างเดียว */
   canEdit: boolean;
 }

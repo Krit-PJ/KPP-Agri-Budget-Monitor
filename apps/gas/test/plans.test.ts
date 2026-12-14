@@ -541,7 +541,7 @@ describe('บันทึกข้อความตรวจสอบเอก�
     expect(call('memos.create', { projectId: item.projectId, activityId: item.activityId, data: over, idempotencyKey: 'm3' }, staff).error?.message).toContain('เกินงบประมาณ');
   });
 
-  it('edits make a new revision; amount changes need Super Admin and replace the disbursement', () => {
+  it('edits make a new revision; staff can change the amount with a reason (disbursement replaced)', () => {
     const { item, staff } = setup();
     ok('profile.save', { title: 'นาง', fullName: 'สมใจ ใจดี', position: 'เจ้าพนักงานการเกษตรชำนาญงาน' }, staff);
     const c = ok<Ctx2>('memos.context', { projectId: item.projectId, activityId: item.activityId }, staff);
@@ -557,15 +557,25 @@ describe('บันทึกข้อความตรวจสอบเอก�
     expect(r2.data.align).toBe('justify');
     // ข้อความแก้เองที่ยอดไม่ตรงถูกปฏิเสธ
     expect(call('memos.update', { id: m.id, version: r2.version, data: { ...r2.data, bodyOverride: ['ยอด 9,999'] } }, staff).error?.message).toContain('ไม่ตรง');
-    // เปลี่ยนยอด: เจ้าหน้าที่ไม่ได้ / Super Admin ได้ (ยกเลิกรายการเดิม + รายการใหม่)
-    const changed = { ...r2.data, bodyOverride: undefined, requestSatang: 600_00 };
-    expect(call('memos.update', { id: m.id, version: r2.version, data: changed }, staff).error?.code).toBe('FORBIDDEN_SCOPE');
-    const r3 = ok<MemoRecord>('memos.update', { id: m.id, version: r2.version, data: changed, reason: 'แก้ยอดตามหลักฐาน' }, superToken);
+    // เปลี่ยนยอด (ADR-012): เจ้าหน้าที่ของกลุ่มแก้ได้ ต้องมีเหตุผล — ยกเลิกรายการเดิม + รายการใหม่
+    const changed = { ...r2.data, bodyOverride: undefined, requestSatang: 600_00, kind: 'BORROW' as const, subject: '' };
+    expect(call('memos.update', { id: m.id, version: r2.version, data: changed }, staff).error?.message).toContain('เหตุผล');
+    const r3 = ok<MemoRecord>('memos.update', { id: m.id, version: r2.version, data: changed, reason: 'แก้ยอดตามหลักฐาน' }, staff);
     expect(r3.disbursementId).not.toBe(m.disbursementId);
     expect(r3).toMatchObject({ amountSatang: 600_00, status: 'APPROVED', revision: 3 });
-    expect(r3.data.previousSatang).toBe(0);
+    expect(r3.data).toMatchObject({ previousSatang: 0, kind: 'BORROW', subject: 'ตรวจสอบเอกสารเพื่อขอยืมเงินราชการ' });
+    // เรื่องพิมพ์เองได้
+    const r4 = ok<MemoRecord>('memos.update', { id: m.id, version: r3.version, data: { ...r3.data, subject: 'ตรวจสอบเอกสารเพื่อขอยืมเงินค่าอบรม' } }, staff);
+    expect(r4.data.subject).toBe('ตรวจสอบเอกสารเพื่อขอยืมเงินค่าอบรม');
+    expect(r4.disbursementId).toBe(r3.disbursementId);
+    // ประวัติแสดงป้าย "ยืม"
+    const hist = ok<Array<{ activityId: string; history: Array<{ memoId?: string; memoBorrow?: boolean }> }>>('disbursements.entryList', { fiscalYear: 2570 }, staff)
+      .find((x) => x.activityId === item.activityId)!.history;
+    expect(hist.find((h) => h.memoId === m.id)?.memoBorrow).toBe(true);
     // ฉบับเก่าใช้ version เดิมไม่ได้
-    expect(call('memos.update', { id: m.id, version: r2.version, data: changed }, superToken).error?.code).toBe('VERSION_CONFLICT');
+    expect(call('memos.update', { id: m.id, version: r2.version, data: changed, reason: 'x x x' }, staff).error?.code).toBe('VERSION_CONFLICT');
+    // กลุ่มอื่นแก้ไม่ได้
+    expect(call('memos.update', { id: m.id, version: r4.version, data: r4.data }, adminFor('0844444444', 'STRAT')).error?.code).toBe('FORBIDDEN_SCOPE');
   });
 
   it('keeps title through registration and approval', () => {
