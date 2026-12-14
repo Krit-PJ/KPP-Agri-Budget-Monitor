@@ -160,7 +160,11 @@ export function testMemoRender(): string {
   };
   const left = files.renderMemo(`${FOLDERS.system}/tmp`, 'ทดสอบบันทึกข้อความ_ชิดซ้าย', sample);
   const just = files.renderMemo(`${FOLDERS.system}/tmp`, 'ทดสอบบันทึกข้อความ_ชิดขอบ', { ...sample, align: 'justify' });
-  const msg = `left: https://docs.google.com/document/d/${left.docId}/edit\njustify: https://docs.google.com/document/d/${just.docId}/edit\npdf: https://drive.google.com/file/d/${left.pdfId}/view`;
+  // ขอยืม + ยอดที่ผ่านมาเป็นศูนย์ + เนื้อหายาว (ตรวจว่าจบในหน้าเดียว)
+  const borrow = files.renderMemo(`${FOLDERS.system}/tmp`, 'ทดสอบบันทึกข้อความ_ขอยืม', {
+    ...sample, kind: 'BORROW', subject: '', previousSatang: 0, expense: 'ค่าใช้จ่ายในการจัดอบรมเชิงปฏิบัติการ '.repeat(4).trim(),
+  });
+  const msg = `left: https://docs.google.com/document/d/${left.docId}/edit\njustify: https://docs.google.com/document/d/${just.docId}/edit\npdf: https://drive.google.com/file/d/${left.pdfId}/view\nborrowPdf: https://drive.google.com/file/d/${borrow.pdfId}/view`;
   Logger.log(msg);
   return msg;
 }

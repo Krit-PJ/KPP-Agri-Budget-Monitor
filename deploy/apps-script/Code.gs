@@ -6075,9 +6075,17 @@ var KPP = (() => {
     };
     const left = files.renderMemo(`${FOLDERS.system}/tmp`, "\u0E17\u0E14\u0E2A\u0E2D\u0E1A\u0E1A\u0E31\u0E19\u0E17\u0E36\u0E01\u0E02\u0E49\u0E2D\u0E04\u0E27\u0E32\u0E21_\u0E0A\u0E34\u0E14\u0E0B\u0E49\u0E32\u0E22", sample);
     const just = files.renderMemo(`${FOLDERS.system}/tmp`, "\u0E17\u0E14\u0E2A\u0E2D\u0E1A\u0E1A\u0E31\u0E19\u0E17\u0E36\u0E01\u0E02\u0E49\u0E2D\u0E04\u0E27\u0E32\u0E21_\u0E0A\u0E34\u0E14\u0E02\u0E2D\u0E1A", { ...sample, align: "justify" });
+    const borrow = files.renderMemo(`${FOLDERS.system}/tmp`, "\u0E17\u0E14\u0E2A\u0E2D\u0E1A\u0E1A\u0E31\u0E19\u0E17\u0E36\u0E01\u0E02\u0E49\u0E2D\u0E04\u0E27\u0E32\u0E21_\u0E02\u0E2D\u0E22\u0E37\u0E21", {
+      ...sample,
+      kind: "BORROW",
+      subject: "",
+      previousSatang: 0,
+      expense: "\u0E04\u0E48\u0E32\u0E43\u0E0A\u0E49\u0E08\u0E48\u0E32\u0E22\u0E43\u0E19\u0E01\u0E32\u0E23\u0E08\u0E31\u0E14\u0E2D\u0E1A\u0E23\u0E21\u0E40\u0E0A\u0E34\u0E07\u0E1B\u0E0F\u0E34\u0E1A\u0E31\u0E15\u0E34\u0E01\u0E32\u0E23 ".repeat(4).trim()
+    });
     const msg = `left: https://docs.google.com/document/d/${left.docId}/edit
 justify: https://docs.google.com/document/d/${just.docId}/edit
-pdf: https://drive.google.com/file/d/${left.pdfId}/view`;
+pdf: https://drive.google.com/file/d/${left.pdfId}/view
+borrowPdf: https://drive.google.com/file/d/${borrow.pdfId}/view`;
     Logger.log(msg);
     return msg;
   }
