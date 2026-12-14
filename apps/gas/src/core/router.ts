@@ -11,6 +11,7 @@ import * as filesSvc from './services/files';
 import * as importsSvc from './services/imports';
 import * as projectsSvc from './services/projects';
 import * as publicSvc from './services/public';
+import * as opsSvc from './services/opsImport';
 import * as plansSvc from './services/plans';
 import * as reportsSvc from './services/reports';
 import * as targetsSvc from './services/targets';
@@ -84,6 +85,7 @@ export const ROUTES: Record<Exclude<ActionName, 'batch'>, Route> = {
   'plans.adjustBudget': r(plansSvc.adjustItemBudget, true, 'admin'),
   'plans.addItem': r(plansSvc.addPlanItem, true, 'admin'),
   'plans.deleteItem': r(plansSvc.deletePlanItem, true, 'admin'),
+  'plans.applyOps': r(opsSvc.applyOpsPlan, true, 'import'),
   'activities.setUnits': r(unitsSvc.setActivityUnits, true, 'admin'),
   'activities.setUnitsBulk': r(unitsSvc.setActivityUnitsBulk, true, 'admin'),
   'reports.data': r(reportsSvc.reportData, false, 'admin'),

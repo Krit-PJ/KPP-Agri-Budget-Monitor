@@ -193,7 +193,8 @@ export function getPlan(ctx: Ctx, b: { id: string }): PlanDetail {
   const disbs = live(ctx.env.db.list<Disbursement>('Disbursements')).filter((x) => actIds.has(x.activityId));
   const shares = activityUnitsOf(ctx).filter((x) => actIds.has(x.activityId));
   const activities: PlanDetail['activities'] = {};
-  for (const a of acts) activities[a.id] = activityState(ctx, a, allocs, disbs, shares);
+  const owners = new Map(live(ctx.env.db.list<Project>('Projects')).map((p) => [p.id, p.ownerName || '']));
+  for (const a of acts) activities[a.id] = { ...activityState(ctx, a, allocs, disbs, shares), ownerName: owners.get(a.projectId) || '' };
   return { doc, items, activities };
 }
 

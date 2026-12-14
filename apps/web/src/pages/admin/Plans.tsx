@@ -10,6 +10,7 @@ import { ApiError, call } from '../../api/client';
 import { Async, Empty, ErrorBox, bahtInputToSatang, useApi, useLookups, useNames, useSubmit, useToast } from '../../components/ui';
 import { FiscalYearPicker } from '../public/Home';
 import PlanImport from './PlanImport';
+import OpsImport from './OpsImport';
 import { StickyFinder } from '../../components/StickyFinder';
 import { ThaiDatePicker } from '../../components/ThaiDatePicker';
 
@@ -77,6 +78,12 @@ function PlanBoard({ id, user, onChanged }: { id: string; user: SessionUser; onC
  * กด "กำหนดพื้นที่" ที่แถวใด แถวนั้นกางเป็นตารางรายอำเภอ (เป้าหมาย/งบ) — กางได้ทีละแถว และต้องยืนยันก่อนบันทึก
  */
 function Board({ d, user, reload }: { d: PlanDetail; user: SessionUser; reload: () => void }) {
+  const [opsOpen, setOpsOpen] = useState(false);
+  if (opsOpen) return <OpsImport fy={d.doc.fiscalYear} plan={d} onCancel={() => setOpsOpen(false)} onDone={() => { setOpsOpen(false); reload(); }} />;
+  return <BoardView d={d} user={user} reload={reload} onOps={user.role !== 'admin' ? () => setOpsOpen(true) : undefined} />;
+}
+
+function BoardView({ d, user, reload, onOps }: { d: PlanDetail; user: SessionUser; reload: () => void; onOps?: () => void }) {
   const l = useLookups();
   const n = useNames();
   const toast = useToast();
@@ -165,6 +172,7 @@ function Board({ d, user, reload }: { d: PlanDetail; user: SessionUser; reload: 
     <>
       <p className="muted small" style={{ marginTop: 0 }}>
         {d.doc.title} — {n.fund(d.doc.fundingSourceId)} ครั้งที่ {d.doc.round}{d.doc.docNo && ` หนังสือ ${d.doc.docNo}`} รวม {formatBaht(d.doc.totalSatang)} บาท
+        {onOps && <> · <button className="link-btn" onClick={onOps}>นำเข้าแผนปฏิบัติงานจังหวัด (งบ + วันที่ดำเนินการ)</button></>}
       </p>
       <div className="progress-pair">
         <Progress label="มีกลุ่มงานรับผิดชอบ" done={assigned} total={leaves.length} />
@@ -226,6 +234,13 @@ function Board({ d, user, reload }: { d: PlanDetail; user: SessionUser; reload: 
                       {i.manual && <span className="badge badge-manual">เพิ่มเอง</span>}
                       {trail.length > 0 && <span className="ob-trail">{trail.join(' › ')}</span>}
                       {i.note && <span className="ob-trail">หมายเหตุ: {i.note}</span>}
+                      {st && (st.opStart || st.opText || st.ownerName) && (
+                        <span className="pb-ops">
+                          {(st.opStart || st.opText) && <span title={st.opText ? `ตามแผนปฏิบัติงานจังหวัด: ${st.opText}` : undefined}>ดำเนินการ {st.opStart ? (st.opEnd && st.opEnd !== st.opStart ? `${formatThaiDate(st.opStart)} – ${formatThaiDate(st.opEnd)}` : formatThaiDate(st.opStart)) : `“${st.opText}”`}</span>}
+                          {!!st.provAllocSatang && st.provAllocSatang !== st.budget && <span>ส่วนจังหวัด ครั้งที่ {st.provAllocRound || 1}: {formatBaht(st.provAllocSatang)} บาท</span>}
+                          {st.ownerName && <span>ผู้รับผิดชอบ: {st.ownerName}</span>}
+                        </span>
+                      )}
                       {canEdit && !det && (
                         <span className="pb-tools">
                           <button className="link-btn" onClick={() => setDetail({ id: i.id, mode: 'edit' })}>แก้ไขรายละเอียด</button>

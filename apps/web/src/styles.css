@@ -835,3 +835,28 @@ input.is-invalid { border-color: var(--clay); background: #fbeeea; }
 .kind-pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin-bottom: var(--s3); }
 .kind-pick .kind-l { font-weight: 700; }
 .kind-pick .segmented button { min-height: 44px; font-size: 1rem; padding: 8px var(--s4); }
+
+/* ===== แผนปฏิบัติงานจังหวัด (ADR-013) ===== */
+.pb-ops { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; font-size: var(--fs-sm); color: var(--forest-2, #2c5e45); }
+.rec-chip.st-op { background: #eef4ef; color: #1f4d3a; border-color: #c9d6cc; }
+.ops-import { display: grid; gap: var(--s3); }
+.ops-head { display: flex; justify-content: space-between; gap: var(--s3); align-items: flex-start; }
+.ops-file input[type='file'] { padding: var(--s2); }
+.ops-sheets { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: flex-end; }
+.chip-check { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 4px 12px; border: 1px solid #c9d6cc; border-radius: 999px; background: var(--paper); cursor: pointer; }
+.chip-check.is-on { background: #e3eee7; border-color: var(--forest); }
+.ops-round { width: 120px; }
+.ops-sum { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: var(--s2) var(--s3); background: #f7faf7; border-radius: var(--r-sm); }
+.tag { display: inline-block; padding: 1px 8px; border-radius: 999px; background: #eef1ee; color: var(--ink-2); font-size: var(--fs-xs); margin: 2px 4px 0 0; }
+.tag-ok { background: #e3eee7; color: #163a2b; }
+.tag-new { background: #f6edd6; color: #5c4512; }
+.tag-warn { background: #fdecc8; color: #7a4b00; }
+.ops-table td { vertical-align: top; }
+.ops-table tr.is-off td { opacity: 0.45; }
+.ops-pick { display: grid; gap: 6px; min-width: 320px; }
+.ops-pick select { max-width: 520px; }
+.ops-foot { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: center; justify-content: space-between; }
+.ops-res { margin: 0; padding-left: 1.2em; line-height: 1.9; }
+.chip-check { white-space: nowrap; font-size: var(--fs-sm); }
+.chip-check input[type='checkbox'], .ops-table input[type='checkbox'] { width: 20px; height: 20px; min-height: 0; margin: 0; flex: none; accent-color: var(--forest); }
+.chip-check small { color: var(--ink-3); }

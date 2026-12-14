@@ -1943,6 +1943,13 @@ var KPP = (() => {
     };
   }
 
+  // ../../packages/domain/src/opsPlan.ts
+  var thaiToArabic = (s) => s.replace(/[๐-๙]/g, (c) => String(c.charCodeAt(0) - 3664));
+  var NUMBERED = /^\s*(\(?\d+(\.\d+)*\)?[.)]?|[-–•]|\(\d+\))\s*/;
+  function opsNorm(s) {
+    return thaiToArabic(String(s ?? "")).replace(NUMBERED, "").replace(/[\s()（）.\-–:,"“”'‘’/]+/g, "").toLowerCase();
+  }
+
   // src/core/context.ts
   var SYSTEM_USER = { sub: "SYSTEM", name: "\u0E23\u0E30\u0E1A\u0E1A\u0E2D\u0E31\u0E15\u0E42\u0E19\u0E21\u0E31\u0E15\u0E34", role: "superadmin", workgroupIds: null, workgroupName: "\u0E17\u0E38\u0E01\u0E01\u0E25\u0E38\u0E48\u0E21\u0E07\u0E32\u0E19" };
   function nowIso(ctx) {
@@ -2289,7 +2296,7 @@ var KPP = (() => {
   }
 
   // src/core/schema.ts
-  var SCHEMA_VERSION = "2026.11.09-2";
+  var SCHEMA_VERSION = "2026.12.14-1";
   var META = [
     ["id", "string"],
     ["createdAt", "string"],
@@ -2398,7 +2405,10 @@ var KPP = (() => {
       ["dueMonth", "number"],
       ["dueDate", "string"],
       ["budgetCode", "string"],
-      ["mainActivityCode", "string"]
+      ["mainActivityCode", "string"],
+      ["opText", "string"],
+      ["provAllocSatang", "number"],
+      ["provAllocRound", "number"]
     ]),
     Allocations: t("CORE", [
       ["projectId", "string"],
@@ -2621,7 +2631,12 @@ var KPP = (() => {
       units: (shares ?? activityUnitsOf(ctx)).filter((x) => x.activityId === a.id),
       hasDisbursement: di.some((d) => d.status !== "VOID" && !d.isDeleted),
       dueMonth: Number(a.dueMonth) || 0,
-      dueDate: a.dueDate || ""
+      dueDate: a.dueDate || "",
+      opStart: a.startDate || "",
+      opEnd: a.endDate || "",
+      opText: a.opText || "",
+      provAllocSatang: Number(a.provAllocSatang) || 0,
+      provAllocRound: Number(a.provAllocRound) || 0
     };
   }
   function activityPlan(budget, _a, curve, m) {
@@ -2893,6 +2908,9 @@ var KPP = (() => {
         projectCode: p.projectCode,
         projectName: p.name,
         activityName: a?.name ?? "\u0E07\u0E1A\u0E23\u0E30\u0E14\u0E31\u0E1A\u0E42\u0E04\u0E23\u0E07\u0E01\u0E32\u0E23",
+        opStart: a?.startDate || "",
+        opEnd: a?.endDate || "",
+        opText: a?.opText || "",
         workgroupId: p.workgroupId,
         budget: bud.currentBudget,
         disbursed: bud.disbursed,
@@ -4419,7 +4437,8 @@ var KPP = (() => {
     const disbs = live(ctx.env.db.list("Disbursements")).filter((x) => actIds.has(x.activityId));
     const shares = activityUnitsOf(ctx).filter((x) => actIds.has(x.activityId));
     const activities = {};
-    for (const a of acts) activities[a.id] = activityState(ctx, a, allocs, disbs, shares);
+    const owners = new Map(live(ctx.env.db.list("Projects")).map((p) => [p.id, p.ownerName || ""]));
+    for (const a of acts) activities[a.id] = { ...activityState(ctx, a, allocs, disbs, shares), ownerName: owners.get(a.projectId) || "" };
     return { doc, items, activities };
   }
   function projectCodeFor(doc, projectNode, wg) {
@@ -4701,6 +4720,196 @@ var KPP = (() => {
     return { ok: true };
   }
 
+  // src/core/services/opsImport.ts
+  var ISO = /^\d{4}-\d{2}-\d{2}$/;
+  var OTHER_CODE = "OTHER";
+  function otherFundingSource(ctx) {
+    const fs = live(ctx.env.db.list("FundingSources")).find((f) => f.code === OTHER_CODE);
+    if (fs) return fs;
+    const row = { ...newMeta(ctx), code: OTHER_CODE, name: "\u0E41\u0E2B\u0E25\u0E48\u0E07\u0E40\u0E07\u0E34\u0E19\u0E2D\u0E37\u0E48\u0E19 (\u0E19\u0E2D\u0E01\u0E07\u0E1A\u0E01\u0E23\u0E21\u0E2A\u0E48\u0E07\u0E40\u0E2A\u0E23\u0E34\u0E21\u0E01\u0E32\u0E23\u0E40\u0E01\u0E29\u0E15\u0E23)", shortName: "\u0E41\u0E2B\u0E25\u0E48\u0E07\u0E40\u0E07\u0E34\u0E19\u0E2D\u0E37\u0E48\u0E19" };
+    ctx.env.db.insert("FundingSources", [row]);
+    audit(ctx, "fundingSource.create", "FundingSource", row.id, { after: { code: OTHER_CODE, name: row.name } });
+    return row;
+  }
+  function otherPlanDoc(ctx, fiscalYear, fileName) {
+    const fs = otherFundingSource(ctx);
+    const doc = live(ctx.env.db.list("PlanDocs")).find((d) => d.status === "ACTIVE" && Number(d.fiscalYear) === fiscalYear && d.fundingSourceId === fs.id);
+    if (doc) return doc;
+    const row = {
+      ...newMeta(ctx),
+      fiscalYear,
+      fundingSourceId: fs.id,
+      round: 1,
+      title: `\u0E41\u0E1C\u0E19\u0E07\u0E32\u0E19\u0E41\u0E2B\u0E25\u0E48\u0E07\u0E40\u0E07\u0E34\u0E19\u0E2D\u0E37\u0E48\u0E19 \u0E1B\u0E35\u0E07\u0E1A\u0E1B\u0E23\u0E30\u0E21\u0E32\u0E13 ${fiscalYear}`,
+      docNo: "",
+      docDate: "",
+      budgetType: "\u0E41\u0E2B\u0E25\u0E48\u0E07\u0E40\u0E07\u0E34\u0E19\u0E2D\u0E37\u0E48\u0E19",
+      totalSatang: 0,
+      leafCount: 0,
+      sourceFileId: "",
+      sourceFileName: fileName,
+      status: "ACTIVE",
+      note: "\u0E2A\u0E23\u0E49\u0E32\u0E07\u0E08\u0E32\u0E01\u0E41\u0E1C\u0E19\u0E1B\u0E0F\u0E34\u0E1A\u0E31\u0E15\u0E34\u0E07\u0E32\u0E19\u0E08\u0E31\u0E07\u0E2B\u0E27\u0E31\u0E14 (\u0E42\u0E04\u0E23\u0E07\u0E01\u0E32\u0E23\u0E17\u0E35\u0E48\u0E44\u0E21\u0E48\u0E43\u0E0A\u0E49\u0E07\u0E1A\u0E01\u0E23\u0E21\u0E2A\u0E48\u0E07\u0E40\u0E2A\u0E23\u0E34\u0E21\u0E01\u0E32\u0E23\u0E40\u0E01\u0E29\u0E15\u0E23)",
+      sourceSha256: "",
+      editCount: 0
+    };
+    ctx.env.db.insert("PlanDocs", [row]);
+    audit(ctx, "plan.createOther", "PlanDoc", row.id, { after: { title: row.title } });
+    return row;
+  }
+  function planProject(ctx, doc, name, note) {
+    const all = ctx.env.db.list("PlanItems").filter((i) => i.planDocId === doc.id);
+    const live_ = all.filter((i) => !i.isDeleted);
+    const same = live_.find((i) => i.kind === "PROJECT" && opsNorm(i.name) === opsNorm(name));
+    if (same) return same;
+    const seq = Math.max(0, ...all.map((i) => Number(i.seq))) + 1;
+    const planIndex = Math.max(0, ...all.map((i) => Number(i.planIndex) || 0)) + 1;
+    const row = {
+      ...newMeta(ctx),
+      planDocId: doc.id,
+      fiscalYear: doc.fiscalYear,
+      seq,
+      parentSeq: 0,
+      depth: 1,
+      kind: "PROJECT",
+      number: "*",
+      name: cleanText(name, 300),
+      unit: "",
+      quantity: 0,
+      amountSatang: 0,
+      isLeaf: false,
+      planIndex,
+      projectSeq: seq,
+      activitySeq: 0,
+      code: "",
+      workgroupId: "",
+      projectId: "",
+      activityId: "",
+      assignedAt: "",
+      assignedBy: "",
+      manual: true,
+      note: cleanText(note, 500)
+    };
+    ctx.env.db.insert("PlanItems", [row]);
+    audit(ctx, "plan.addProject", "PlanItem", row.id, { after: { name: row.name, doc: doc.title } });
+    return row;
+  }
+  function setOps(ctx, activityId, r3, round) {
+    const a = findById(ctx, "Activities", activityId, "\u0E01\u0E34\u0E08\u0E01\u0E23\u0E23\u0E21");
+    const start = ISO.test(r3.opStart) ? r3.opStart : "";
+    const end = ISO.test(r3.opEnd) ? r3.opEnd : start;
+    const next = {
+      startDate: start,
+      endDate: end,
+      opText: cleanText(r3.opText, 300),
+      provAllocSatang: Math.max(0, Math.round(Number(r3.amountSatang) || 0)),
+      provAllocRound: round
+    };
+    const before = { startDate: a.startDate || "", endDate: a.endDate || "", opText: a.opText || "", provAllocSatang: Number(a.provAllocSatang) || 0, provAllocRound: Number(a.provAllocRound) || 0 };
+    if (JSON.stringify(before) === JSON.stringify(next)) return;
+    ctx.env.db.update("Activities", a.id, { ...a, ...next, version: a.version + 1, updatedAt: nowIso(ctx), updatedBy: ctx.user?.sub ?? "system" });
+    audit(ctx, "activity.ops", "Activity", a.id, { projectId: a.projectId, before, after: next });
+  }
+  function setOwner(ctx, projectId, owner) {
+    const name = cleanText(owner, 200);
+    if (!name) return false;
+    const p = findById(ctx, "Projects", projectId, "\u0E42\u0E04\u0E23\u0E07\u0E01\u0E32\u0E23");
+    if ((p.ownerName || "") === name) return false;
+    ctx.env.db.update("Projects", p.id, { ...p, ownerName: name, version: p.version + 1, updatedAt: nowIso(ctx), updatedBy: ctx.user?.sub ?? "system" });
+    audit(ctx, "project.owner", "Project", p.id, { projectId: p.id, before: { ownerName: p.ownerName || "" }, after: { ownerName: name } });
+    return true;
+  }
+  function applyOpsPlan(ctx, b) {
+    const u = requireRole(ctx, "minisuper", "superadmin");
+    const fy = Number(b.fiscalYear);
+    if (!Number.isInteger(fy) || fy < 2560 || fy > 2650) throw new AppError("VALIDATION_FAILED", "\u0E1B\u0E35\u0E07\u0E1A\u0E1B\u0E23\u0E30\u0E21\u0E32\u0E13\u0E44\u0E21\u0E48\u0E16\u0E39\u0E01\u0E15\u0E49\u0E2D\u0E07");
+    const doc = findById(ctx, "PlanDocs", String(b.planDocId), "\u0E41\u0E1C\u0E19\u0E07\u0E1A\u0E1B\u0E23\u0E30\u0E21\u0E32\u0E13");
+    if (doc.status !== "ACTIVE" || Number(doc.fiscalYear) !== fy) throw new AppError("VALIDATION_FAILED", "\u0E41\u0E1C\u0E19\u0E17\u0E35\u0E48\u0E40\u0E25\u0E37\u0E2D\u0E01\u0E44\u0E21\u0E48\u0E43\u0E0A\u0E48\u0E41\u0E1C\u0E19\u0E1B\u0E31\u0E08\u0E08\u0E38\u0E1A\u0E31\u0E19\u0E02\u0E2D\u0E07\u0E1B\u0E35\u0E19\u0E35\u0E49");
+    const round = Math.max(1, Math.min(20, Number(b.round) || 1));
+    const rows = Array.isArray(b.rows) ? b.rows.slice(0, 500) : [];
+    if (!rows.length) throw new AppError("VALIDATION_FAILED", "\u0E44\u0E21\u0E48\u0E21\u0E35\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E17\u0E35\u0E48\u0E08\u0E30\u0E19\u0E33\u0E40\u0E02\u0E49\u0E32");
+    const fileName = safeFileName(b.fileName || "\u0E41\u0E1C\u0E19\u0E1B\u0E0F\u0E34\u0E1A\u0E31\u0E15\u0E34\u0E07\u0E32\u0E19\u0E08\u0E31\u0E07\u0E2B\u0E27\u0E31\u0E14.xlsx", "xlsx");
+    let sourceFileId = "";
+    if (b.base64) {
+      const bytes = decodeUpload(ctx, String(b.base64));
+      const type = sniff(bytes);
+      if (type !== "xlsx" && type !== "xls") throw new AppError("VALIDATION_FAILED", "\u0E44\u0E1F\u0E25\u0E4C\u0E15\u0E49\u0E19\u0E09\u0E1A\u0E31\u0E1A\u0E15\u0E49\u0E2D\u0E07\u0E40\u0E1B\u0E47\u0E19 Excel");
+      sourceFileId = ctx.env.files.save("00_System/plans", fileName, MIME_OF[type], bytes).id;
+    }
+    const res = { matched: 0, added: 0, projectsCreated: 0, ownersSet: 0, skipped: [], otherDocId: "", sourceFileId };
+    const newProjects = /* @__PURE__ */ new Map();
+    const ownerDone = /* @__PURE__ */ new Map();
+    const groups = new Set(live(ctx.env.db.list("Workgroups")).map((g) => g.id));
+    const note = `\u0E41\u0E1C\u0E19\u0E1B\u0E0F\u0E34\u0E1A\u0E31\u0E15\u0E34\u0E07\u0E32\u0E19\u0E08\u0E31\u0E07\u0E2B\u0E27\u0E31\u0E14 \u0E04\u0E23\u0E31\u0E49\u0E07\u0E17\u0E35\u0E48 ${round} (${fileName})`;
+    const touch = (projectId, owner) => {
+      if (!owner || !projectId) return;
+      const prev = ownerDone.get(projectId);
+      const merged = prev ? [.../* @__PURE__ */ new Set([...prev.split(", "), ...owner.split(", ")])].join(", ") : owner;
+      ownerDone.set(projectId, merged);
+    };
+    for (const r3 of rows) {
+      const where = { sheet: cleanText(r3.sheet, 80), row: Number(r3.row) || 0 };
+      try {
+        if (r3.action === "SKIP") continue;
+        const wgId = groups.has(String(r3.workgroupId)) ? String(r3.workgroupId) : "";
+        let item;
+        if (r3.action === "MATCH") {
+          item = findById(ctx, "PlanItems", String(r3.itemId), "\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E43\u0E19\u0E41\u0E1C\u0E19");
+          if (!item.isLeaf || item.isDeleted) throw new AppError("VALIDATION_FAILED", "\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E43\u0E19\u0E41\u0E1C\u0E19\u0E44\u0E21\u0E48\u0E43\u0E0A\u0E48\u0E01\u0E34\u0E08\u0E01\u0E23\u0E23\u0E21\u0E22\u0E48\u0E2D\u0E22\u0E2A\u0E38\u0E14\u0E17\u0E49\u0E32\u0E22");
+          res.matched++;
+        } else if (r3.action === "NEW") {
+          let parent;
+          if (r3.newProject) {
+            const key = cleanText(r3.newProject.key, 200) || cleanText(r3.newProject.name, 200);
+            let p = newProjects.get(key);
+            if (!p) {
+              const target = r3.newProject.otherFund ? otherPlanDoc(ctx, fy, fileName) : doc;
+              if (r3.newProject.otherFund) res.otherDocId = target.id;
+              const before = ctx.env.db.list("PlanItems").length;
+              p = planProject(ctx, target, r3.newProject.name, note);
+              if (ctx.env.db.list("PlanItems").length > before) res.projectsCreated++;
+              newProjects.set(key, p);
+            }
+            parent = p;
+          } else {
+            parent = findById(ctx, "PlanItems", String(r3.parentId), "\u0E2B\u0E31\u0E27\u0E02\u0E49\u0E2D\u0E43\u0E19\u0E41\u0E1C\u0E19");
+          }
+          const name = cleanText(r3.name, 300);
+          const existing = live(ctx.env.db.list("PlanItems")).find((i) => i.planDocId === parent.planDocId && Number(i.parentSeq) === Number(parent.seq) && i.manual && opsNorm(i.name) === opsNorm(name));
+          if (existing) item = existing;
+          else {
+            item = addPlanItem(ctx, { parentId: parent.id, name, amountSatang: Math.round(Number(r3.amountSatang) || 0), note, workgroupId: wgId || void 0 });
+            res.added++;
+          }
+        } else continue;
+        if (!item.workgroupId && wgId) {
+          const a = assignPlanItems(ctx, { itemIds: [item.id], workgroupId: wgId });
+          if (a.skipped.length) throw new AppError("VALIDATION_FAILED", a.skipped[0].reason);
+          item = findById(ctx, "PlanItems", item.id, "\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23");
+        }
+        if (!item.activityId) {
+          res.skipped.push({ ...where, reason: "\u0E22\u0E31\u0E07\u0E44\u0E21\u0E48\u0E21\u0E35\u0E01\u0E25\u0E38\u0E48\u0E21\u0E07\u0E32\u0E19\u0E23\u0E31\u0E1A\u0E1C\u0E34\u0E14\u0E0A\u0E2D\u0E1A \u2014 \u0E40\u0E25\u0E37\u0E2D\u0E01\u0E01\u0E25\u0E38\u0E48\u0E21\u0E07\u0E32\u0E19\u0E01\u0E48\u0E2D\u0E19" });
+          continue;
+        }
+        setOps(ctx, item.activityId, r3, round);
+        touch(item.projectId, cleanText(r3.owner, 200));
+      } catch (e) {
+        res.skipped.push({ ...where, reason: e instanceof Error ? e.message : String(e) });
+      }
+    }
+    for (const [pid, owner] of ownerDone) if (setOwner(ctx, pid, owner)) res.ownersSet++;
+    if (res.otherDocId) {
+      const od = findById(ctx, "PlanDocs", res.otherDocId, "\u0E41\u0E1C\u0E19");
+      const leaves = live(ctx.env.db.list("PlanItems")).filter((i) => i.planDocId === od.id && i.isLeaf);
+      ctx.env.db.update("PlanDocs", od.id, { ...od, totalSatang: leaves.reduce((s, i) => s + Number(i.amountSatang), 0), leafCount: leaves.length, version: od.version + 1, updatedAt: nowIso(ctx), updatedBy: u.sub });
+    }
+    audit(ctx, "plan.opsImport", "PlanDoc", doc.id, {
+      after: { file: fileName, round, rows: rows.length, matched: res.matched, added: res.added, projects: res.projectsCreated, owners: res.ownersSet, skipped: res.skipped.length, sourceFileId }
+    });
+    bumpDataVersion(ctx);
+    return res;
+  }
+
   // src/core/services/reports.ts
   function reportData(ctx, b) {
     requireRole(ctx, "admin", "minisuper", "superadmin");
@@ -4940,7 +5149,7 @@ var KPP = (() => {
       groupConfigured: !!(g?.memoPrefix && g?.headName)
     };
   }
-  var ISO = /^\d{4}-\d{2}-\d{2}$/;
+  var ISO2 = /^\d{4}-\d{2}-\d{2}$/;
   function sanitize(ctx, input, f, keepSigner) {
     const i = input ?? {};
     const s = (v, n) => cleanText(v, n);
@@ -4951,12 +5160,12 @@ var KPP = (() => {
       fax: s(i.fax, 40),
       docPrefix: s(i.docPrefix, 40),
       docNumber: s(i.docNumber, 40),
-      date: ISO.test(String(i.date)) ? String(i.date) : "",
+      date: ISO2.test(String(i.date)) ? String(i.date) : "",
       to: s(i.to, 120) || MEMO_DEFAULT_TO,
       kind: i.kind === "BORROW" ? "BORROW" : "DISBURSE",
       subject: s(i.subject, 120) || memoDefaultSubject(i.kind === "BORROW" ? "BORROW" : "DISBURSE"),
       refNo: s(i.refNo, 80),
-      refDate: ISO.test(String(i.refDate)) ? String(i.refDate) : "",
+      refDate: ISO2.test(String(i.refDate)) ? String(i.refDate) : "",
       refFrom: s(i.refFrom, 120),
       expense: s(i.expense, 200),
       projectName: "",
@@ -5258,6 +5467,7 @@ var KPP = (() => {
     "plans.adjustBudget": r(adjustItemBudget, true, "admin"),
     "plans.addItem": r(addPlanItem, true, "admin"),
     "plans.deleteItem": r(deletePlanItem, true, "admin"),
+    "plans.applyOps": r(applyOpsPlan, true, "import"),
     "activities.setUnits": r(setActivityUnits, true, "admin"),
     "activities.setUnitsBulk": r(setActivityUnitsBulk, true, "admin"),
     "reports.data": r(reportData, false, "admin"),

@@ -151,6 +151,11 @@ function Board({ list: all0, user, initial, onChange }: { list: EntryActivity[];
                       <span className="rec-tags">
                         <span className={`rec-chip st-${st}`}>{STATE_TEXT[st]}{e.history.length > 0 && ` · ล่าสุดครั้งที่ ${e.history.length}`}</span>
                         {e.activityId && !e.hasAreas && <Link className="rec-chip st-warn" to="/admin/plans">ยังไม่กำหนดพื้นที่ — กำหนดที่บันทึกแผนงานฯ</Link>}
+                        {(e.opStart || e.opText) && (
+                          <span className="rec-chip st-op" title={e.opText ? `ตามแผนปฏิบัติงานจังหวัด: ${e.opText}` : undefined}>
+                            ดำเนินการ {e.opStart ? (e.opEnd && e.opEnd !== e.opStart ? `${formatThaiDate(e.opStart)} – ${formatThaiDate(e.opEnd)}` : formatThaiDate(e.opStart)) : e.opText}
+                          </span>
+                        )}
                       </span>
                     </div>
                     <span className="r num" data-label="งบประมาณ">{formatBaht(e.budget)}</span>

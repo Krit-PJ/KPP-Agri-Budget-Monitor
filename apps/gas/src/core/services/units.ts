@@ -37,6 +37,8 @@ export function activityState(ctx: Ctx, a: Activity, allocs?: Allocation[], disb
     hasDisbursement: di.some((d) => d.status !== 'VOID' && !d.isDeleted),
     dueMonth: Number(a.dueMonth) || 0,
     dueDate: a.dueDate || '',
+    opStart: a.startDate || '', opEnd: a.endDate || '', opText: a.opText || '',
+    provAllocSatang: Number(a.provAllocSatang) || 0, provAllocRound: Number(a.provAllocRound) || 0,
   };
 }
 
@@ -322,6 +324,7 @@ export function entryActivities(ctx: Ctx, b: { fiscalYear: number }): EntryActiv
       : [{ unitId: pao, budget: bud.currentBudget, used: usedOf(pao) }];
     out.push({
       activityId: aid, projectId: p.id, projectCode: p.projectCode, projectName: p.name, activityName: a?.name ?? 'งบระดับโครงการ',
+      opStart: a?.startDate || '', opEnd: a?.endDate || '', opText: a?.opText || '',
       workgroupId: p.workgroupId, budget: bud.currentBudget, disbursed: bud.disbursed, committed: bud.committed, hasAreas: unitShares.length > 0, units,
       history: live_.map((x, i) => ({ id: x.id, no: i + 1, date: x.date, amountSatang: x.amountSatang, docNo: x.docNo, unitId: x.unitId || pao, status: x.status, hasFile: !!x.attachmentId, ...(canEdit ? memoInfo(memoOf.get(x.id)) : {}) })),
       canEdit,

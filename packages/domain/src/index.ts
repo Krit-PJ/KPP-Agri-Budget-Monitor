@@ -13,3 +13,4 @@ export * from './xlsx';
 export * from './memo';
 export * from './garuda';
 export * from './budgetCodes';
+export * from './opsPlan';

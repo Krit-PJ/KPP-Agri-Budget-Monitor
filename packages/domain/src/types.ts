@@ -125,6 +125,11 @@ export interface Activity extends Meta {
   budgetCode?: string;
   /** รหัสกิจกรรมหลัก 17 หลัก */
   mainActivityCode?: string;
+  /** วันที่ดำเนินการตามแผนปฏิบัติงานจังหวัด (ข้อความเดิม) — วันแรก/วันสุดท้ายเก็บใน startDate/endDate (ADR-013) */
+  opText?: string;
+  /** งบส่วนของจังหวัดตามแผนปฏิบัติงานจังหวัด (สตางค์) และครั้งที่จัดสรร */
+  provAllocSatang?: number;
+  provAllocRound?: number;
 }
 
 export interface Allocation extends Meta {

@@ -587,3 +587,54 @@ describe('บันทึกข้อความตรวจสอบเอก�
     expect(ok<MyProfile>('profile.get', {}, t)).toMatchObject({ title: 'นางสาว', complete: true });
   });
 });
+
+describe('นำเข้าแผนปฏิบัติงานจังหวัด (ADR-013)', () => {
+  it('fills dates/province share/owner, adds new items and other-fund projects, and is safe to re-run', () => {
+    const { detail } = importPlan();
+    const dw = leaf(detail, 'เวทีแลกเปลี่ยนเรียนรู้ระดับอำเภอ');
+    const project = detail.items.find((i) => i.kind === 'PROJECT')!;
+    const base = { opText: '', owner: 'นายทดสอบ ผู้รับผิดชอบ', workgroupId: wg('STRAT') };
+    const rows = [
+      { ...base, sheet: 'กลุ่มยุทธศาสตร์', row: 9, action: 'MATCH', itemId: dw.id, name: dw.name, amountSatang: 6_000_00, opStart: '2026-12-01', opEnd: '2026-12-01', opText: '1 ธ.ค. 69' },
+      { ...base, sheet: 'กลุ่มยุทธศาสตร์', row: 20, action: 'NEW', parentId: project.id, name: 'กิจกรรมใหม่จากแผนจังหวัด', amountSatang: 4_680_00, opStart: '2027-01-11', opEnd: '2027-01-12', opText: '11-12 ม.ค. 69' },
+      { ...base, sheet: 'กลุ่มยุทธศาสตร์', row: 51, action: 'NEW', newProject: { key: 'gcf', name: 'โครงการเพิ่มศักยภาพการปลูกข้าว (Thai Rice GCF)', otherFund: true }, name: 'ค่าใช้จ่ายอบรม Basic CST', amountSatang: 844_200_00, opStart: '2027-01-01', opEnd: '2027-01-31', opText: 'แผน ม.ค. 70' },
+      { ...base, sheet: 'กลุ่มยุทธศาสตร์', row: 52, action: 'SKIP', name: 'x', amountSatang: 1, opStart: '', opEnd: '' },
+    ];
+    // เจ้าหน้าที่กลุ่มนำเข้าไม่ได้ (เฉพาะผู้ดูแล)
+    expect(call('plans.applyOps', { fiscalYear: 2570, planDocId: detail.doc.id, round: 1, fileName: 'ops.xlsx', rows }, adminFor('0851111111', 'STRAT')).error?.code).toBe('FORBIDDEN_SCOPE');
+    const r = ok<{ matched: number; added: number; projectsCreated: number; ownersSet: number; skipped: unknown[]; otherDocId: string }>(
+      'plans.applyOps', { fiscalYear: 2570, planDocId: detail.doc.id, round: 1, fileName: 'ops.xlsx', base64: B64, rows }, superToken);
+    expect(r).toMatchObject({ matched: 1, added: 2, projectsCreated: 1, skipped: [] });
+    expect(r.ownersSet).toBeGreaterThan(0);
+
+    const after = ok<PlanDetail>('plans.get', { id: detail.doc.id }, superToken);
+    const dwNow = after.items.find((i) => i.id === dw.id)!;
+    const st = after.activities[dwNow.activityId];
+    // ยอดตามแผนของกรมไม่ถูกแก้ — ยอดในไฟล์เป็นงบส่วนจังหวัด
+    expect(st).toMatchObject({ budget: dw.amountSatang, opStart: '2026-12-01', opText: '1 ธ.ค. 69', provAllocSatang: 6_000_00, provAllocRound: 1, ownerName: 'นายทดสอบ ผู้รับผิดชอบ' });
+    expect(after.doc.totalSatang).toBe(detail.doc.totalSatang);
+    const added = after.items.find((i) => i.name === 'กิจกรรมใหม่จากแผนจังหวัด')!;
+    expect(added).toMatchObject({ manual: true, workgroupId: wg('STRAT'), amountSatang: 4_680_00 });
+    expect(after.activities[added.activityId]).toMatchObject({ opStart: '2027-01-11', opEnd: '2027-01-12' });
+
+    // แหล่งเงินอื่นแยกเป็นแผนของตัวเอง
+    const other = ok<PlanDetail>('plans.get', { id: r.otherDocId }, superToken);
+    expect(other.doc).toMatchObject({ totalSatang: 844_200_00, leafCount: 1 });
+    expect(other.doc.fundingSourceId).not.toBe(detail.doc.fundingSourceId);
+    expect(other.items.find((i) => i.kind === 'PROJECT')!.name).toContain('GCF');
+
+    // ผู้รับผิดชอบไม่ออกหน้าสาธารณะ
+    expect(JSON.stringify(ok('public.projects', { fiscalYear: 2570 }))).not.toContain('ผู้รับผิดชอบ');
+    // หน้าบันทึกผลการเบิกจ่ายเห็นวันดำเนินการ
+    const entry = ok<Array<{ activityId: string; opStart?: string }>>('disbursements.entryList', { fiscalYear: 2570 }, superToken);
+    expect(entry.find((e) => e.activityId === dwNow.activityId)?.opStart).toBe('2026-12-01');
+
+    // นำเข้าซ้ำ: ไม่สร้างรายการ/โครงการซ้ำ
+    const again = ok<{ added: number; projectsCreated: number }>('plans.applyOps', { fiscalYear: 2570, planDocId: detail.doc.id, round: 1, fileName: 'ops.xlsx', rows }, superToken);
+    expect(again).toMatchObject({ added: 0, projectsCreated: 0 });
+    expect(ok<PlanDetail>('plans.get', { id: r.otherDocId }, superToken).items.filter((i) => i.isLeaf)).toHaveLength(1);
+    // ประวัติ
+    const logs = env.db.list<AuditLog>('AuditLogs').map((l) => l.action);
+    expect(logs).toEqual(expect.arrayContaining(['plan.opsImport', 'activity.ops', 'project.owner', 'plan.addProject']));
+  });
+});

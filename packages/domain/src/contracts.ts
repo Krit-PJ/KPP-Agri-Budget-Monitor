@@ -39,7 +39,29 @@ export interface PlanCommitRequest {
 }
 export type PlanDocSummary = PlanDoc & { assignedCount: number; assignedSatang: number; groups: Array<{ workgroupId: string; count: number; satang: number }> };
 /** สถานะกิจกรรมที่สร้างจากแผน — ใช้ในหน้า "บันทึกแผนงานและผู้รับผิดชอบ" */
-export interface PlanActivityState { activityId: string; projectId: string; budget: Satang; disbursed: Satang; committed: Satang; planQuarters: string; units: ActivityUnit[]; hasDisbursement: boolean; dueMonth: number; dueDate: string }
+export interface PlanActivityState {
+  activityId: string; projectId: string; budget: Satang; disbursed: Satang; committed: Satang; planQuarters: string; units: ActivityUnit[]; hasDisbursement: boolean; dueMonth: number; dueDate: string;
+  /** แผนปฏิบัติงานจังหวัด (ADR-013): วันดำเนินการ, ข้อความเดิม, งบส่วนจังหวัด/ครั้งที่, ผู้รับผิดชอบโครงการ */
+  opStart?: string; opEnd?: string; opText?: string; provAllocSatang?: Satang; provAllocRound?: number; ownerName?: string;
+}
+/** นำเข้าแผนปฏิบัติงานจังหวัด: 1 แถว = 1 รายการในไฟล์ที่ผู้ใช้ตรวจแล้ว */
+export interface OpsApplyRow {
+  sheet: string; row: number;
+  action: 'MATCH' | 'NEW' | 'SKIP';
+  /** MATCH: รายการในแผน */
+  itemId?: string;
+  /** NEW: หัวข้อในแผนที่จะเพิ่มรายการไว้ใต้ หรือโครงการใหม่ (key ซ้ำ = โครงการเดียวกัน) */
+  parentId?: string;
+  newProject?: { key: string; name: string; otherFund: boolean };
+  name: string; amountSatang: Satang;
+  opStart: string; opEnd: string; opText: string;
+  owner: string; workgroupId: string;
+}
+export interface OpsApplyResult {
+  matched: number; added: number; projectsCreated: number; ownersSet: number;
+  skipped: Array<{ sheet: string; row: number; reason: string }>;
+  otherDocId: string; sourceFileId: string;
+}
 export interface PlanDetail { doc: PlanDoc; items: PlanItem[]; activities: Record<string, PlanActivityState> }
 export interface UnitShareInput { unitId: string; budgetSatang: Satang; targetQty?: number }
 /** แถวข้อมูลรายงาน: 1 แถว = กิจกรรม × หน่วยดำเนินการ */
@@ -56,6 +78,8 @@ export interface ReportData { fiscalYear: number; generatedAt: string; monthInde
 export interface EntryActivity {
   activityId: string; projectId: string; projectCode: string; projectName: string; activityName: string; workgroupId: string;
   budget: Satang; disbursed: Satang; committed: Satang;
+  /** วันดำเนินการตามแผนปฏิบัติงานจังหวัด (ADR-013) */
+  opStart?: string; opEnd?: string; opText?: string;
   /** กำหนดพื้นที่ดำเนินการ (แบ่งงบรายอำเภอ) แล้วหรือยัง — ยังไม่กำหนด = เลือกได้เฉพาะระดับจังหวัด */
   hasAreas: boolean;
   units: Array<{ unitId: string; budget: Satang; used: Satang }>;
@@ -318,6 +342,7 @@ export interface Actions {
   'plans.adjustBudget': [{ id: string; deltaSatang: Satang; reason: string; docNo?: string; idempotencyKey: string }, { budget: Satang }];
   /** เพิ่มกิจกรรมนอกแผนที่นำเข้า */
   'plans.addItem': [{ parentId: string; name: string; unit?: string; quantity?: number; amountSatang: Satang; note?: string; workgroupId?: string }, PlanItem];
+  'plans.applyOps': [{ fiscalYear: number; planDocId: string; round: number; fileName: string; base64?: string; rows: OpsApplyRow[] }, OpsApplyResult];
   'plans.deleteItem': [{ id: string; reason?: string }, { ok: true }];
   // super admin
   'admin.requests': [{ status?: string }, AccessRequest[]];
