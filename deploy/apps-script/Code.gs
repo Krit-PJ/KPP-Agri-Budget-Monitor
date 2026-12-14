@@ -5412,7 +5412,7 @@ var KPP = (() => {
   var INDENT = 2.5 * CM;
   var LINE = 1.15;
   var SECTION_GAP = 6;
-  var RULE = "-".repeat(118);
+  var RULE = "-".repeat(182);
   var DOTS = "................................................";
   function style(p, align, before = 0) {
     p.setAlignment(align).setSpacingBefore(before).setSpacingAfter(0).setLineSpacing(LINE).setIndentStart(0).setIndentEnd(0).setIndentFirstLine(0);
